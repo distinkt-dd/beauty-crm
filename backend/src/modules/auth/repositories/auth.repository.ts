@@ -1,10 +1,9 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   TUserForRelation,
   TUserPrivate,
   TUserPublic,
 } from '../../../common/types/user.js';
-import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 
 export type TCreateRefreshToken = {
@@ -52,35 +51,21 @@ export class AuthRepository {
   }
 
   async registerUser(relationUser: TUserForRelation): Promise<TUserPublic> {
-    try {
-      // Занятость email и телефона проверяет уникальный индекс в PostgreSQL, а не
-      // предварительный SELECT: между проверкой и вставкой два параллельных
-      // запроса успевали пройти проверку оба, и второй падал с 500 (P2002).
-      return await this.prismaService.user.create({
-        data: {
-          email: relationUser.email,
-          phone: relationUser.phone,
-          password: relationUser.hashPassword,
-        },
-        select: {
-          id: true,
-          email: true,
-          phone: true,
-          createdAt: true,
-        },
-      });
-    } catch (error) {
-      const uniqueTarget = this.getUniqueViolationTarget(error);
-      if (uniqueTarget !== null) {
-        throw new ConflictException(
-          uniqueTarget.includes('phone')
-            ? 'Пользователь с таким телефоном уже существует!'
-            : 'Пользователь с таким email уже существует!',
-        );
-      }
-
-      throw error;
-    }
+    // Занятость email и телефона проверяет уникальный индекс в PostgreSQL:
+    // ошибку P2002 централизованно преобразует глобальный AllExceptionsFilter.
+    return this.prismaService.user.create({
+      data: {
+        email: relationUser.email,
+        phone: relationUser.phone,
+        password: relationUser.hashPassword,
+      },
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        createdAt: true,
+      },
+    });
   }
 
   async createRefreshToken(data: TCreateRefreshToken): Promise<void> {
@@ -114,20 +99,5 @@ export class AuthRepository {
       where: { tokenHash, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-  }
-
-  private getUniqueViolationTarget(error: unknown): string | null {
-    if (
-      !(error instanceof Prisma.PrismaClientKnownRequestError) ||
-      error.code !== 'P2002'
-    ) {
-      return null;
-    }
-
-    const target = error.meta?.target;
-    if (Array.isArray(target)) {
-      return target.map(String).join(',');
-    }
-    return typeof target === 'string' ? target : '';
   }
 }

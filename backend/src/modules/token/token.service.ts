@@ -50,14 +50,10 @@ export class TokenService {
   }
 
   async verifyRefreshToken(token: string): Promise<RefreshTokenPayload> {
-    let payload: Partial<RefreshTokenPayload> & { jti?: unknown };
-    try {
-      payload = await this.jwtService.verifyAsync(token, {
+    const payload: Partial<RefreshTokenPayload> & { jti?: unknown } =
+      await this.jwtService.verifyAsync(token, {
         secret: getJwtSecret(),
       });
-    } catch {
-      throw new UnauthorizedException('Refresh токен недействителен или истёк!');
-    }
 
     if (
       payload.type !== 'refresh' ||
@@ -66,7 +62,9 @@ export class TokenService {
       typeof payload.jti !== 'string' ||
       !payload.jti
     ) {
-      throw new UnauthorizedException('Refresh токен недействителен или истёк!');
+      throw new UnauthorizedException(
+        'Refresh токен недействителен или истёк!',
+      );
     }
 
     return payload as RefreshTokenPayload;

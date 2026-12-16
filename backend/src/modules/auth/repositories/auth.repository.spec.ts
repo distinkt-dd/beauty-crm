@@ -72,40 +72,14 @@ describe('AuthRepository', () => {
     });
   });
 
-  it('превращает нарушение уникальности email (P2002) в ConflictException', async () => {
-    prismaService.user.create.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError(
-        'Unique constraint failed on the fields: (`email`)',
-        {
-          code: 'P2002',
-          clientVersion: 'test',
-          meta: { target: ['email'] },
-        },
-      ),
+  it('пробрасывает ошибку уникальности Prisma (P2002) в глобальный фильтр', async () => {
+    const error = new Prisma.PrismaClientKnownRequestError(
+      'Unique constraint failed on the fields: (`email`)',
+      { code: 'P2002', clientVersion: 'test', meta: { target: ['email'] } },
     );
+    prismaService.user.create.mockRejectedValue(error);
 
-    await expect(repository.registerUser(RELATION_USER)).rejects.toMatchObject({
-      status: 409,
-      message: 'Пользователь с таким email уже существует!',
-    });
-  });
-
-  it('превращает нарушение уникальности телефона (P2002) в ConflictException', async () => {
-    prismaService.user.create.mockRejectedValue(
-      new Prisma.PrismaClientKnownRequestError(
-        'Unique constraint failed on the fields: (`phone`)',
-        {
-          code: 'P2002',
-          clientVersion: 'test',
-          meta: { target: ['phone'] },
-        },
-      ),
-    );
-
-    await expect(repository.registerUser(RELATION_USER)).rejects.toMatchObject({
-      status: 409,
-      message: 'Пользователь с таким телефоном уже существует!',
-    });
+    await expect(repository.registerUser(RELATION_USER)).rejects.toBe(error);
   });
 
   it('пробрасывает остальные ошибки создания пользователя', async () => {
