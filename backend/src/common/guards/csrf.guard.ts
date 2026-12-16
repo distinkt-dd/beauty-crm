@@ -13,7 +13,7 @@ export class CsrfGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request>();
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return true;
     const origin = req.get('origin');
-    if (!origin && !req.headers.cookie) return true; // Non-browser bearer clients.
+    if (!origin && !req.headers.cookie) return true;
     if (
       !origin ||
       !isAllowedOrigin(origin) ||
