@@ -1,4 +1,4 @@
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { UnauthorizedException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import * as argon2 from 'argon2';
 import { TUserPublic } from '../../common/types/user.js';
@@ -170,14 +170,11 @@ describe('AuthService', () => {
       expect(firstHash).not.toBe(secondHash);
     });
 
-    it('пробрасывает ConflictException, если email уже занят', async () => {
-      authRepository.registerUser.mockRejectedValue(
-        new ConflictException('Пользователь с таким email уже существует!'),
-      );
+    it('пробрасывает ошибку репозитория при регистрации', async () => {
+      const error = new Error('Unique constraint failed');
+      authRepository.registerUser.mockRejectedValue(error);
 
-      await expect(service.register(REGISTRATION)).rejects.toBeInstanceOf(
-        ConflictException,
-      );
+      await expect(service.register(REGISTRATION)).rejects.toBe(error);
     });
   });
 

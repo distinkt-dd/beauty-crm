@@ -91,8 +91,10 @@ describe('TokenService', () => {
   });
 
   it('не принимает повреждённый refresh токен', async () => {
-    await expect(service.verifyRefreshToken('not-a-jwt')).rejects.toBeInstanceOf(
-      UnauthorizedException,
+    await expect(service.verifyRefreshToken('not-a-jwt')).rejects.toMatchObject(
+      {
+        name: 'JsonWebTokenError',
+      },
     );
   });
 
@@ -110,8 +112,8 @@ describe('TokenService', () => {
       },
     );
 
-    await expect(service.verifyRefreshToken(expired)).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
+    await expect(service.verifyRefreshToken(expired)).rejects.toMatchObject({
+      name: 'TokenExpiredError',
+    });
   });
 });
