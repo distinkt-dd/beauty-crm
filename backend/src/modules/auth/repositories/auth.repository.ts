@@ -32,6 +32,7 @@ export class AuthRepository {
       select: {
         id: true,
         email: true,
+        phone: true,
         createdAt: true,
       },
     });
@@ -43,6 +44,7 @@ export class AuthRepository {
       select: {
         id: true,
         email: true,
+        phone: true,
         password: true,
         createdAt: true,
       },
@@ -51,24 +53,29 @@ export class AuthRepository {
 
   async registerUser(relationUser: TUserForRelation): Promise<TUserPublic> {
     try {
-      // Занятость email проверяет уникальный индекс в PostgreSQL, а не
+      // Занятость email и телефона проверяет уникальный индекс в PostgreSQL, а не
       // предварительный SELECT: между проверкой и вставкой два параллельных
       // запроса успевали пройти проверку оба, и второй падал с 500 (P2002).
       return await this.prismaService.user.create({
         data: {
           email: relationUser.email,
+          phone: relationUser.phone,
           password: relationUser.hashPassword,
         },
         select: {
           id: true,
           email: true,
+          phone: true,
           createdAt: true,
         },
       });
     } catch (error) {
-      if (this.isUniqueViolation(error)) {
+      const uniqueTarget = this.getUniqueViolationTarget(error);
+      if (uniqueTarget !== null) {
         throw new ConflictException(
-          'Пользователь с таким email уже существует!',
+          uniqueTarget.includes('phone')
+            ? 'Пользователь с таким телефоном уже существует!'
+            : 'Пользователь с таким email уже существует!',
         );
       }
 
@@ -109,10 +116,18 @@ export class AuthRepository {
     });
   }
 
-  private isUniqueViolation(error: unknown): boolean {
-    return (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002'
-    );
+  private getUniqueViolationTarget(error: unknown): string | null {
+    if (
+      !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+      error.code !== 'P2002'
+    ) {
+      return null;
+    }
+
+    const target = error.meta?.target;
+    if (Array.isArray(target)) {
+      return target.map(String).join(',');
+    }
+    return typeof target === 'string' ? target : '';
   }
 }
