@@ -41,6 +41,7 @@ export class AuthService {
     const tokens = await this.issueTokens({
       id: findUser.id,
       email: findUser.email,
+      phone: findUser.phone,
       createdAt: findUser.createdAt,
     });
 
@@ -49,6 +50,7 @@ export class AuthService {
       user: {
         id: findUser.id,
         email: findUser.email,
+        phone: findUser.phone,
         createdAt: findUser.createdAt,
       },
     };
@@ -58,6 +60,7 @@ export class AuthService {
     const hashPassword = await this.hashingPassword(dto.password);
     return this.authRepository.registerUser({
       email: dto.email,
+      phone: dto.phone,
       hashPassword,
     });
   }

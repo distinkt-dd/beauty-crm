@@ -1,4 +1,3 @@
-import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
@@ -6,12 +5,14 @@ import { AuthRepository } from './auth.repository.js';
 
 const RELATION_USER = {
   email: 'dmitry@example.com',
+  phone: '+79991234567',
   hashPassword: '$argon2id$v=19$m=65536,t=3,p=4$fake-salt$fake-hash',
 };
 
 const CREATED_ROW = {
   id: '2f1c6a52-6f9f-4a4e-9b1f-9d1c1e0b8a11',
   email: RELATION_USER.email,
+  phone: RELATION_USER.phone,
   createdAt: new Date('2026-11-18T10:00:00.000Z'),
 };
 
@@ -64,9 +65,10 @@ describe('AuthRepository', () => {
     expect(prismaService.user.create).toHaveBeenCalledWith({
       data: {
         email: RELATION_USER.email,
+        phone: RELATION_USER.phone,
         password: RELATION_USER.hashPassword,
       },
-      select: { id: true, email: true, createdAt: true },
+      select: { id: true, email: true, phone: true, createdAt: true },
     });
   });
 
@@ -74,13 +76,36 @@ describe('AuthRepository', () => {
     prismaService.user.create.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError(
         'Unique constraint failed on the fields: (`email`)',
-        { code: 'P2002', clientVersion: 'test' },
+        {
+          code: 'P2002',
+          clientVersion: 'test',
+          meta: { target: ['email'] },
+        },
       ),
     );
 
-    await expect(repository.registerUser(RELATION_USER)).rejects.toBeInstanceOf(
-      ConflictException,
+    await expect(repository.registerUser(RELATION_USER)).rejects.toMatchObject({
+      status: 409,
+      message: 'Пользователь с таким email уже существует!',
+    });
+  });
+
+  it('превращает нарушение уникальности телефона (P2002) в ConflictException', async () => {
+    prismaService.user.create.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint failed on the fields: (`phone`)',
+        {
+          code: 'P2002',
+          clientVersion: 'test',
+          meta: { target: ['phone'] },
+        },
+      ),
     );
+
+    await expect(repository.registerUser(RELATION_USER)).rejects.toMatchObject({
+      status: 409,
+      message: 'Пользователь с таким телефоном уже существует!',
+    });
   });
 
   it('пробрасывает остальные ошибки создания пользователя', async () => {

@@ -8,12 +8,14 @@ import { AuthRepository } from './repositories/auth.repository.js';
 
 const REGISTRATION = {
   email: 'dmitry@example.com',
+  phone: '+79991234567',
   password: 'password123',
 };
 
 const CREATED_USER: TUserPublic = {
   id: '2f1c6a52-6f9f-4a4e-9b1f-9d1c1e0b8a11',
   email: REGISTRATION.email,
+  phone: REGISTRATION.phone,
   createdAt: new Date('2026-11-18T10:00:00.000Z'),
 };
 
@@ -132,6 +134,7 @@ describe('AuthService', () => {
 
       expect(authRepository.registerUser).toHaveBeenCalledWith({
         email: REGISTRATION.email,
+        phone: REGISTRATION.phone,
         hashPassword: expect.any(String),
       });
     });
