@@ -21,6 +21,9 @@
 ```dotenv
 DATABASE_URL="postgresql://postgres:postgres@localhost:5432/beauty_crm?schema=public"
 PORT=3001
+JWT_SECRET=change-me-to-a-random-string-at-least-16-chars
+JWT_ACCESS_TTL_SECONDS=900
+JWT_REFRESH_TTL_SECONDS=2592000
 ```
 
 ## Запуск
