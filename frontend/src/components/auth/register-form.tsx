@@ -9,6 +9,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import { initialAuthFormState, registerAction } from '@/lib/auth'
+import { buildLoginPath, resolvePostAuthRedirect } from '@/lib/auth/routes'
 
 export function RegisterForm() {
 	const router = useRouter()
@@ -42,7 +43,14 @@ export function RegisterForm() {
 					description: result.message ?? 'Аккаунт создан. Войдите в аккаунт.',
 					type: 'success',
 				})
-				router.replace('/login')
+				const nextPath = new URLSearchParams(window.location.search).get(
+					'next',
+				)
+				router.replace(
+					nextPath
+						? buildLoginPath(resolvePostAuthRedirect(nextPath))
+						: '/login',
+				)
 				return
 			}
 			setState(result)
