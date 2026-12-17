@@ -12,6 +12,11 @@ datasource db {
   provider = "postgresql"
 }
 
+enum SalonRole {
+  OWNER
+  MASTER
+}
+
 model User {
   id String @id @default(uuid())
 
@@ -20,11 +25,81 @@ model User {
   password String
 
   refreshTokens RefreshToken[]
+  memberships   SalonMembership[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("users")
+}
+
+model Salon {
+  id String @id @default(uuid())
+
+  name String
+  slug String @unique
+
+  memberships SalonMembership[]
+  modules     SalonModule[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("salons")
+}
+
+model SalonMembership {
+  id String @id @default(uuid())
+
+  salonId String @map("salon_id")
+  userId  String @map("user_id")
+  role    SalonRole
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([salonId, userId])
+  @@index([userId])
+  @@map("salon_memberships")
+}
+
+model Module {
+  id String @id
+
+  title       String
+  description String
+  category    String
+
+  salons SalonModule[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("modules")
+}
+
+model SalonModule {
+  id String @id @default(uuid())
+
+  salonId  String  @map("salon_id")
+  moduleId String  @map("module_id")
+  parentId String? @map("parent_id")
+
+  salon  Salon       @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  module Module      @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  parent SalonModule? @relation("SalonModuleTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children SalonModule[] @relation("SalonModuleTree")
+
+  connectedAt DateTime @default(now()) @map("connected_at")
+
+  @@unique([salonId, moduleId])
+  @@index([salonId])
+  @@index([moduleId])
+  @@index([parentId])
+  @@map("salon_modules")
 }
 
 model RefreshToken {
