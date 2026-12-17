@@ -1,69 +1,18 @@
 import {
-	BarChart3Icon,
 	CalendarDaysIcon,
 	CheckIcon,
 	ChevronDownIcon,
-	CrownIcon,
-	LayoutDashboardIcon,
 	PlusIcon,
-	ScissorsIcon,
-	SettingsIcon,
-	UserRoundIcon,
-	UsersIcon,
 } from 'lucide-react'
 
-const sidebarNavigation = [
-	{ label: 'Обзор', icon: LayoutDashboardIcon, active: true },
-	{ label: 'Записи', icon: CalendarDaysIcon },
-	{ label: 'Клиенты', icon: UsersIcon },
-	{ label: 'Мастера', icon: UserRoundIcon },
-	{ label: 'Услуги', icon: ScissorsIcon },
-	{ label: 'Аналитика', icon: BarChart3Icon },
-	{ label: 'Настройки', icon: SettingsIcon },
-]
-
-const metrics = [
-	{ label: 'Создано записей', value: '148', trend: '↑ 12%' },
-	{ label: 'Завершено визитов', value: '96', trend: '↑ 8%' },
-	{ label: 'Общая конверсия', value: '64,9%', trend: '↑ 4%' },
-	{ label: 'Повторные клиенты', value: '41%', trend: '↑ 3%' },
-	{ label: 'Выручка', value: '284 500 ₽', trend: '↑ 14%' },
-	{ label: 'Средний чек', value: '2 963 ₽', trend: '↑ 7%' },
-]
-
-const bookingSteps = [
-	{ label: 'Услуга', time: '10:00', done: true },
-	{
-		label: 'Мастер',
-		time: '10:30',
-		done: true,
-		active: true,
-		withChevron: true,
-	},
-	{ label: 'Время', time: '11:00', done: true },
-	{ label: 'Контакты', time: '11:30', done: false },
-]
-
-const funnelSteps = [
-	{ label: 'Создано', value: '148' },
-	{ label: 'Подтверждено', value: '121' },
-	{ label: 'Завершено', value: '96' },
-]
-
-const scheduleDays = [
-	{ day: 'Пн', available: true },
-	{ day: 'Вт', available: true },
-	{ day: 'Ср', available: true },
-	{ day: 'Чт', available: true },
-	{ day: 'Пт', available: true },
-	{ day: 'Сб', available: true },
-	{ day: 'Вс', available: false },
-]
-
-const roles = [
-	{ title: 'Владелец', caption: 'весь салон', icon: CrownIcon },
-	{ title: 'Мастер', caption: 'только своё', icon: UserRoundIcon },
-]
+import {
+	bookingSteps,
+	dashboardMetrics,
+	dashboardNavigation,
+	dashboardRoles,
+	funnelSteps,
+	scheduleDays,
+} from './data'
 
 function BrandMark() {
 	return (
@@ -89,7 +38,7 @@ export function HeroDashboardPreview() {
 	return (
 		<div
 			aria-hidden='true'
-			className='relative mt-8 w-full overflow-hidden rounded-[1.75rem] border border-border bg-card text-left shadow-card sm:mt-10'
+			className='relative mt-10 w-full overflow-hidden rounded-[1.75rem] border border-border bg-card text-left shadow-card sm:mt-12'
 		>
 			<div className='grid lg:grid-cols-[12.5rem_1fr]'>
 				<aside className='hidden flex-col border-r border-border bg-surface-warm/45 p-4 lg:flex'>
@@ -101,7 +50,7 @@ export function HeroDashboardPreview() {
 					</div>
 
 					<nav className='mt-4 flex flex-col gap-0.5'>
-						{sidebarNavigation.map(item => (
+						{dashboardNavigation.map(item => (
 							<div
 								key={item.label}
 								className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[0.72rem] font-medium ${
@@ -168,7 +117,7 @@ export function HeroDashboardPreview() {
 					</div>
 
 					<div className='mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6'>
-						{metrics.map(metric => (
+						{dashboardMetrics.map(metric => (
 							<div
 								key={metric.label}
 								className='rounded-xl border border-border bg-card p-3'
@@ -254,9 +203,7 @@ export function HeroDashboardPreview() {
 											key={step.label}
 											className='flex items-center justify-between gap-4 border-b border-border py-2 text-[0.68rem] last:border-b-0'
 										>
-											<span className='text-muted-foreground'>
-												{step.label}
-											</span>
+											<span className='text-muted-foreground'>{step.label}</span>
 											<span className='font-bold text-foreground'>
 												{step.value}
 											</span>
@@ -340,7 +287,7 @@ export function HeroDashboardPreview() {
 							</p>
 
 							<div className='mt-4 grid gap-2.5 sm:grid-cols-2'>
-								{roles.map(role => (
+								{dashboardRoles.map(role => (
 									<div
 										key={role.title}
 										className='flex items-center gap-2.5 rounded-xl border border-border bg-background/60 p-2.5'

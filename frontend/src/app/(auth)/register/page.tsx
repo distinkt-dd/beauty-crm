@@ -1,4 +1,3 @@
-import { ArrowLeftIcon } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
@@ -11,15 +10,8 @@ export const metadata: Metadata = {
 
 export default function RegisterPage() {
 	return (
-		<div className='relative'>
-			<Link
-				href='/login'
-				aria-label='Назад ко входу'
-				className='absolute -top-1 -left-1 inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
-			>
-				<ArrowLeftIcon className='size-4' />
-			</Link>
-			<div className='mb-7 flex flex-col items-center gap-1.5 px-8 text-center'>
+		<>
+			<div className='mb-7 flex flex-col items-center gap-1.5 text-center'>
 				<h1 className='font-heading text-2xl font-bold tracking-tight'>
 					Создание аккаунта
 				</h1>
@@ -37,6 +29,6 @@ export default function RegisterPage() {
 					Войти
 				</Link>
 			</p>
-		</div>
+		</>
 	)
 }

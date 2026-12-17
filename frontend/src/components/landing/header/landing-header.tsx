@@ -1,12 +1,12 @@
 'use client'
 
-import { ChevronDownIcon, MenuIcon, XIcon } from 'lucide-react';
-import Link from 'next/link';
-import { useState } from 'react';
+import { ChevronDownIcon, MenuIcon, XIcon } from 'lucide-react'
+import Link from 'next/link'
+import { useState } from 'react'
 
-import { Logo } from '@/components/landing/logo';
-import { ThemeToggle } from '@/components/landing/theme-toggle';
-import { Button } from '@/components/ui/button';
+import { focusRing } from '@/components/landing/shared/focus-ring'
+import { Logo } from '@/components/landing/shared/logo'
+import { Button } from '@/components/ui/button'
 import {
 	Sheet,
 	SheetClose,
@@ -15,25 +15,26 @@ import {
 	SheetHeader,
 	SheetTitle,
 	SheetTrigger,
-} from '@/components/ui/sheet';
+} from '@/components/ui/sheet'
 
-const navigation = [
-	{ label: 'Возможности', href: '#features', hasDropdown: true },
-	{ label: 'Как это работает', href: '#how-it-works', hasDropdown: false },
-	{ label: 'Модули', href: '#modules', hasDropdown: false },
-	{ label: 'Вопросы', href: '#faq', hasDropdown: false },
-] as const
-
-const focusRing =
-	'outline-none focus-visible:ring-3 focus-visible:ring-ring/50'
+import { navigation } from './data'
+import { ThemeToggle } from './theme-toggle'
+import { useHeaderScroll } from './use-header-scroll'
 
 export function LandingHeader() {
 	const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+	const isScrolled = useHeaderScroll()
 
 	const closeMobileMenu = () => setMobileMenuOpen(false)
 
 	return (
-		<header className='relative z-40 w-full bg-background'>
+		<header
+			className={`sticky top-0 z-40 w-full border-b transition-[background-color,border-color,box-shadow] duration-300 ${
+				isScrolled
+					? 'border-border/60 bg-background/70 shadow-sm backdrop-blur-xl backdrop-saturate-150'
+					: 'border-transparent bg-background'
+			}`}
+		>
 			<div className='mx-auto flex h-16 w-full max-w-[86rem] items-center justify-between px-5 sm:px-8 lg:grid lg:h-[5.5rem] lg:grid-cols-[1fr_auto_1fr] lg:items-center'>
 				<Logo className='justify-self-start' />
 
