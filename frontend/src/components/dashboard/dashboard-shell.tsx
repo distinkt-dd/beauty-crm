@@ -2,11 +2,13 @@
 
 import {
 	BarChart3Icon,
+	BlocksIcon,
 	CalendarIcon,
 	LayoutDashboardIcon,
 	ScissorsIcon,
 	SparklesIcon,
 	UsersIcon,
+	type LucideIcon,
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
@@ -29,18 +31,53 @@ import {
 	SidebarRail,
 	SidebarTrigger,
 } from '@/components/ui/sidebar'
+import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { BookingsProvider } from '@/lib/bookings'
+import {
+	MODULE_CATALOG,
+	ModulesProvider,
+	useModules,
+	type ModuleId,
+} from '@/lib/modules'
 
-const navigation = [
+type NavigationItem = {
+	href: string
+	label: string
+	icon: LucideIcon
+	moduleId?: ModuleId
+}
+
+const navigation: readonly NavigationItem[] = [
 	{ href: '/dashboard', label: 'Обзор', icon: LayoutDashboardIcon },
-	{ href: '/dashboard/bookings', label: 'Записи', icon: CalendarIcon },
+	{
+		href: '/dashboard/bookings',
+		label: 'Записи',
+		icon: CalendarIcon,
+		moduleId: 'booking',
+	},
 	{ href: '/dashboard/clients', label: 'Клиенты', icon: UsersIcon },
 	{ href: '/dashboard/services', label: 'Услуги', icon: ScissorsIcon },
 	{ href: '/dashboard/analytics', label: 'Аналитика', icon: BarChart3Icon },
 ]
 
 export function DashboardShell({ children }: { children: ReactNode }) {
+	return (
+		<ModulesProvider>
+			<BookingsProvider>
+				<DashboardChrome>{children}</DashboardChrome>
+				<Toaster />
+			</BookingsProvider>
+		</ModulesProvider>
+	)
+}
+
+function DashboardChrome({ children }: { children: ReactNode }) {
 	const pathname = usePathname()
+	const { isConnected, connectedCount } = useModules()
+	const visibleNavigation = navigation.filter(
+		item => !item.moduleId || isConnected(item.moduleId),
+	)
 
 	return (
 		<TooltipProvider delay={200}>
@@ -64,7 +101,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 							<SidebarGroupLabel>Кабинет</SidebarGroupLabel>
 							<SidebarGroupContent>
 								<SidebarMenu className='gap-1'>
-									{navigation.map(item => {
+									{visibleNavigation.map(item => {
 										const isActive =
 											item.href === '/dashboard'
 												? pathname === item.href
@@ -84,6 +121,30 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 											</SidebarMenuItem>
 										)
 									})}
+								</SidebarMenu>
+							</SidebarGroupContent>
+						</SidebarGroup>
+						<SidebarGroup>
+							<SidebarGroupLabel>Платформа</SidebarGroupLabel>
+							<SidebarGroupContent>
+								<SidebarMenu className='gap-1'>
+									<SidebarMenuItem>
+										<SidebarMenuButton
+											isActive={
+												pathname === '/dashboard/modules' ||
+												pathname.startsWith('/dashboard/modules/')
+											}
+											tooltip='Модули'
+											render={<Link href='/dashboard/modules' />}
+											className='h-10 rounded-lg px-3'
+										>
+											<BlocksIcon aria-hidden='true' />
+											<span>Модули</span>
+											<span className='ml-auto rounded-full bg-accent px-2 py-0.5 text-[0.6875rem] font-semibold text-accent-foreground group-data-[collapsible=icon]:hidden'>
+												{connectedCount} из {MODULE_CATALOG.length}
+											</span>
+										</SidebarMenuButton>
+									</SidebarMenuItem>
 								</SidebarMenu>
 							</SidebarGroupContent>
 						</SidebarGroup>
