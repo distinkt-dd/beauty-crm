@@ -225,5 +225,189 @@
 	}
 	html {
 		@apply font-sans;
+		scroll-behavior: smooth;
+	}
+}
+
+@keyframes landing-fade-up {
+	from {
+		opacity: 0;
+		transform: translateY(18px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@keyframes landing-float {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(-8px);
+	}
+}
+
+@keyframes landing-underline-draw {
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+
+@keyframes landing-badge-dot {
+	0%,
+	100% {
+		opacity: 1;
+		box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 35%, transparent);
+	}
+	50% {
+		opacity: 0.4;
+		box-shadow: 0 0 0 4px color-mix(in oklch, var(--primary) 0%, transparent);
+	}
+}
+
+.landing-dot-grid {
+	background-image: radial-gradient(
+		circle,
+		color-mix(in oklch, var(--foreground) 13%, transparent) 1px,
+		transparent 1.5px
+	);
+	background-size: 22px 22px;
+}
+
+.landing-dot-grid-fade {
+	mask-image: radial-gradient(ellipse at center, black 15%, transparent 72%);
+	-webkit-mask-image: radial-gradient(
+		ellipse at center,
+		black 15%,
+		transparent 72%
+	);
+}
+
+.landing-underline-path {
+	stroke-dasharray: 1;
+	stroke-dashoffset: 1;
+}
+
+.landing-badge-dot {
+	animation: landing-badge-dot 3s ease-in-out infinite;
+}
+
+.landing-progress-fill {
+	transform-origin: left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.landing-progress-fill {
+		transform: scaleX(0);
+		transition: transform 1100ms var(--ease-standard) 200ms;
+	}
+
+	[data-reveal].is-visible .landing-progress-fill {
+		transform: scaleX(1);
+	}
+
+	.landing-enter {
+		animation: landing-fade-up 750ms var(--ease-standard) both;
+		animation-delay: var(--enter-delay, 0ms);
+	}
+
+	.landing-delay-1 {
+		--enter-delay: 70ms;
+	}
+	.landing-delay-2 {
+		--enter-delay: 140ms;
+	}
+	.landing-delay-3 {
+		--enter-delay: 210ms;
+	}
+	.landing-delay-4 {
+		--enter-delay: 280ms;
+	}
+	.landing-delay-5 {
+		--enter-delay: 350ms;
+	}
+	.landing-delay-6 {
+		--enter-delay: 420ms;
+	}
+	.landing-delay-7 {
+		--enter-delay: 490ms;
+	}
+	.landing-delay-8 {
+		--enter-delay: 560ms;
+	}
+
+	.landing-float {
+		animation: landing-float 7s ease-in-out infinite;
+	}
+
+	.landing-float-slow {
+		animation: landing-float 10s ease-in-out infinite;
+	}
+
+	.landing-enter .landing-underline-path {
+		animation: landing-underline-draw 950ms var(--ease-standard) 550ms
+			forwards;
+	}
+
+	[data-reveal] {
+		opacity: 0;
+		transform: translateY(22px);
+		transition:
+			opacity 700ms var(--ease-standard),
+			transform 700ms var(--ease-standard);
+		transition-delay: var(--reveal-delay, 0ms);
+	}
+
+	[data-reveal].is-visible {
+		opacity: 1;
+		transform: translateY(0);
+	}
+
+	[data-reveal].is-visible .landing-underline-path {
+		animation: landing-underline-draw 900ms var(--ease-standard) 300ms
+			forwards;
+	}
+
+	.landing-reveal-delay-1 {
+		--reveal-delay: 80ms;
+	}
+	.landing-reveal-delay-2 {
+		--reveal-delay: 160ms;
+	}
+	.landing-reveal-delay-3 {
+		--reveal-delay: 240ms;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+
+	.landing-enter,
+	.landing-float,
+	.landing-float-slow,
+	.landing-badge-dot {
+		animation: none !important;
+	}
+
+	.landing-progress-fill {
+		transform: none !important;
+		transition: none !important;
+	}
+
+	[data-reveal] {
+		opacity: 1 !important;
+		transform: none !important;
+		transition: none !important;
+	}
+
+	.landing-underline-path {
+		stroke-dasharray: none;
+		stroke-dashoffset: 0;
+		animation: none !important;
 	}
 }
