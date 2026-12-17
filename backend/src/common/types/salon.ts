@@ -34,3 +34,18 @@ export type TSalonInvitation = {
   createdAt: Date;
   updatedAt: Date;
 };
+
+export type TSalonMaster = {
+  id: string;
+  salonId: string;
+  userId: string;
+  role: SalonRole;
+  createdAt: Date;
+  updatedAt: Date;
+  user: {
+    id: string;
+    email: string;
+    name: string | null;
+    phone: string;
+  };
+};

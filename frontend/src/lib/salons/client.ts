@@ -5,15 +5,20 @@ import type {
 	Salon,
 	SalonInvitation,
 	SalonJoinRequest,
+	SalonMaster,
+	UpdateMasterPayload,
 	UpdateSalonPayload,
 } from './types'
 import {
 	parseInviteMasterBody,
+	parseUpdateMasterBody,
 	parseUpdateSalonBody,
 	validateSalon,
 	validateSalonInvitation,
 	validateSalonInvitations,
 	validateSalonJoinRequests,
+	validateSalonMaster,
+	validateSalonMasters,
 } from './validation'
 
 export function createSalonsApi(client: ApiClient = api) {
@@ -66,6 +71,31 @@ export function createSalonsApi(client: ApiClient = api) {
 					validateBody: parseInviteMasterBody,
 					validateResponse: validateSalonInvitation,
 				},
+			)
+		},
+		deleteInvitation(invitationId: string) {
+			return client.delete<void>(
+				`/salons/current/invitations/${encodeURIComponent(invitationId)}`,
+			)
+		},
+		getMasters() {
+			return client.get<SalonMaster[]>('/salons/current/masters', {
+				validateResponse: validateSalonMasters,
+			})
+		},
+		updateMaster(masterId: string, payload: UpdateMasterPayload) {
+			return client.patch<SalonMaster, UpdateMasterPayload>(
+				`/salons/current/masters/${encodeURIComponent(masterId)}`,
+				payload,
+				{
+					validateBody: parseUpdateMasterBody,
+					validateResponse: validateSalonMaster,
+				},
+			)
+		},
+		deleteMaster(masterId: string) {
+			return client.delete<void>(
+				`/salons/current/masters/${encodeURIComponent(masterId)}`,
 			)
 		},
 	}

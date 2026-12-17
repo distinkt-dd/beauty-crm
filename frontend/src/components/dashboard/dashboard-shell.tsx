@@ -43,6 +43,7 @@ type NavigationItem = {
 	label: string
 	icon: LucideIcon
 	moduleId?: ModuleId
+	ownerOnly?: boolean
 }
 
 const navigation: readonly NavigationItem[] = [
@@ -51,6 +52,12 @@ const navigation: readonly NavigationItem[] = [
 		href: '/dashboard/profile',
 		label: 'Профиль',
 		icon: UserRoundIcon,
+	},
+	{
+		href: '/dashboard/masters',
+		label: 'Мастеры',
+		icon: ScissorsIcon,
+		ownerOnly: true,
 	},
 	{
 		href: '/dashboard/bookings',
@@ -91,7 +98,9 @@ function DashboardChrome({
 	const { catalog, isConnected, connectedCount } = useModules()
 	const canManageModules = role === 'OWNER'
 	const visibleNavigation = navigation.filter(
-		item => !item.moduleId || isConnected(item.moduleId),
+		item =>
+			(!item.moduleId || isConnected(item.moduleId)) &&
+			(!item.ownerOnly || role === 'OWNER'),
 	)
 
 	return (

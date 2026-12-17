@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -8,9 +9,11 @@ import type {
   TSalon,
   TSalonInvitation,
   TSalonJoinRequest,
+  TSalonMaster,
 } from '../../common/types/salon.js';
 import { SalonRole } from '../../generated/prisma/client.js';
 import { InviteMasterDto } from './dto/invite-master.dto.js';
+import { UpdateMasterDto } from './dto/update-master.dto.js';
 import { UpdateSalonDto } from './dto/update-salon.dto.js';
 import { SalonsRepository } from './repositories/salons.repository.js';
 
@@ -137,6 +140,91 @@ export class SalonsService {
       salonId: salon.id,
       email: dto.email,
     });
+  }
+
+  async deleteInvitation(
+    userId: string,
+    invitationId: string,
+  ): Promise<void> {
+    const salon = await this.getOwnerSalon(userId);
+    const invitation = await this.salonsRepository.findInvitation(
+      salon.id,
+      invitationId,
+    );
+    if (!invitation) {
+      throw new NotFoundException('Приглашение не найдено!');
+    }
+
+    const deleted = await this.salonsRepository.deleteInvitation(
+      salon.id,
+      invitation.id,
+    );
+    if (!deleted) {
+      throw new NotFoundException('Приглашение не найдено!');
+    }
+  }
+
+  async getMasters(userId: string): Promise<TSalonMaster[]> {
+    const salon = await this.getOwnerSalon(userId);
+    return this.salonsRepository.findMasters(salon.id);
+  }
+
+  async updateMaster(
+    userId: string,
+    masterId: string,
+    dto: UpdateMasterDto,
+  ): Promise<TSalonMaster> {
+    const salon = await this.getOwnerSalon(userId);
+    const master = await this.salonsRepository.findMaster(salon.id, masterId);
+    if (!master) {
+      throw new NotFoundException('Мастер не найден!');
+    }
+    if (dto.name === undefined && dto.phone === undefined) {
+      throw new BadRequestException('Укажите данные для обновления мастера!');
+    }
+
+    if (dto.phone !== undefined && dto.phone !== master.user.phone) {
+      const existingUser = await this.salonsRepository.findUserByPhone(
+        dto.phone,
+        master.userId,
+      );
+      if (existingUser) {
+        throw new ConflictException(
+          'Пользователь с таким телефоном уже существует!',
+        );
+      }
+    }
+
+    await this.salonsRepository.updateMasterUser(master.userId, {
+      ...(dto.name !== undefined ? { name: dto.name } : {}),
+      ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+    });
+
+    const updatedMaster = await this.salonsRepository.findMaster(
+      salon.id,
+      master.id,
+    );
+    if (!updatedMaster) {
+      throw new NotFoundException('Мастер не найден!');
+    }
+
+    return updatedMaster;
+  }
+
+  async deleteMaster(userId: string, masterId: string): Promise<void> {
+    const salon = await this.getOwnerSalon(userId);
+    const master = await this.salonsRepository.findMaster(salon.id, masterId);
+    if (!master) {
+      throw new NotFoundException('Мастер не найден!');
+    }
+
+    const deleted = await this.salonsRepository.deleteMaster(
+      salon.id,
+      master.id,
+    );
+    if (!deleted) {
+      throw new NotFoundException('Мастер не найден!');
+    }
   }
 
   private async getOwnerSalon(userId: string): Promise<TSalon> {

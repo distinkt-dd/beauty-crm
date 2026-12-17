@@ -10,6 +10,7 @@ import {
 import {
 	inviteMasterSchema,
 	salonRoleSchema,
+	updateMasterSchema,
 	updateSalonSchema,
 } from './schemas'
 import type {
@@ -17,6 +18,8 @@ import type {
 	Salon,
 	SalonInvitation,
 	SalonJoinRequest,
+	SalonMaster,
+	UpdateMasterPayload,
 	UpdateSalonPayload,
 } from './types'
 
@@ -66,6 +69,21 @@ const salonInvitationSchema = z.object({
 	updatedAt: timestampSchema,
 })
 
+const salonMasterSchema = z.object({
+	id: z.string().min(1),
+	salonId: z.string().min(1),
+	userId: z.string().min(1),
+	role: z.literal('MASTER'),
+	createdAt: timestampSchema,
+	updatedAt: timestampSchema,
+	user: z.object({
+		id: z.string().min(1),
+		email: z.string().min(1),
+		name: z.string().nullable(),
+		phone: z.string().min(1),
+	}),
+})
+
 function parseSchema<T>(
 	schema: ZodType<T>,
 	value: unknown,
@@ -93,8 +111,17 @@ export const validateSalonInvitations: Validator<SalonInvitation[]> = value =>
 export const validateSalonInvitation: Validator<SalonInvitation> = value =>
 	parseSchema(salonInvitationSchema, value, 'response')
 
+export const validateSalonMasters: Validator<SalonMaster[]> = value =>
+	parseSchema(z.array(salonMasterSchema), value, 'response')
+
+export const validateSalonMaster: Validator<SalonMaster> = value =>
+	parseSchema(salonMasterSchema, value, 'response')
+
 export const parseUpdateSalonBody: Validator<UpdateSalonPayload> = value =>
 	parseSchema(updateSalonSchema, value, 'body')
 
 export const parseInviteMasterBody: Validator<InviteMasterPayload> = value =>
 	parseSchema(inviteMasterSchema, value, 'body')
+
+export const parseUpdateMasterBody: Validator<UpdateMasterPayload> = value =>
+	parseSchema(updateMasterSchema, value, 'body')

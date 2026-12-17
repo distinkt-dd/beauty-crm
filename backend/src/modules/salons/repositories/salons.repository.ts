@@ -3,6 +3,7 @@ import type {
   TSalon,
   TSalonInvitation,
   TSalonJoinRequest,
+  TSalonMaster,
 } from '../../../common/types/salon.js';
 import {
   InvitationStatus,
@@ -43,6 +44,23 @@ const INVITATION_SELECT = {
   createdAt: true,
   updatedAt: true,
 } as const satisfies Prisma.SalonInvitationSelect;
+
+const MASTER_SELECT = {
+  id: true,
+  salonId: true,
+  userId: true,
+  role: true,
+  createdAt: true,
+  updatedAt: true,
+  user: {
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      phone: true,
+    },
+  },
+} as const satisfies Prisma.SalonMembershipSelect;
 
 @Injectable()
 export class SalonsRepository {
@@ -210,5 +228,98 @@ export class SalonsRepository {
       },
       select: INVITATION_SELECT,
     });
+  }
+
+  async findInvitation(
+    salonId: string,
+    invitationId: string,
+  ): Promise<{ id: string } | null> {
+    return this.prismaService.salonInvitation.findFirst({
+      where: {
+        id: invitationId,
+        salonId,
+        status: InvitationStatus.PENDING,
+      },
+      select: { id: true },
+    });
+  }
+
+  async deleteInvitation(
+    salonId: string,
+    invitationId: string,
+  ): Promise<boolean> {
+    const deleted = await this.prismaService.salonInvitation.deleteMany({
+      where: {
+        id: invitationId,
+        salonId,
+        status: InvitationStatus.PENDING,
+      },
+    });
+
+    return deleted.count === 1;
+  }
+
+  async findMasters(salonId: string): Promise<TSalonMaster[]> {
+    return this.prismaService.salonMembership.findMany({
+      where: {
+        salonId,
+        role: SalonRole.MASTER,
+      },
+      select: MASTER_SELECT,
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async findMaster(
+    salonId: string,
+    masterId: string,
+  ): Promise<TSalonMaster | null> {
+    return this.prismaService.salonMembership.findFirst({
+      where: {
+        id: masterId,
+        salonId,
+        role: SalonRole.MASTER,
+      },
+      select: MASTER_SELECT,
+    });
+  }
+
+  async findUserByPhone(
+    phone: string,
+    excludeUserId: string,
+  ): Promise<{ id: string } | null> {
+    return this.prismaService.user.findFirst({
+      where: {
+        phone,
+        id: { not: excludeUserId },
+      },
+      select: { id: true },
+    });
+  }
+
+  async updateMasterUser(
+    userId: string,
+    data: { name?: string; phone?: string },
+  ): Promise<void> {
+    await this.prismaService.user.update({
+      where: { id: userId },
+      data,
+      select: { id: true },
+    });
+  }
+
+  async deleteMaster(
+    salonId: string,
+    masterId: string,
+  ): Promise<boolean> {
+    const deleted = await this.prismaService.salonMembership.deleteMany({
+      where: {
+        id: masterId,
+        salonId,
+        role: SalonRole.MASTER,
+      },
+    });
+
+    return deleted.count === 1;
   }
 }

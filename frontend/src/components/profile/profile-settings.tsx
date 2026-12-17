@@ -4,7 +4,6 @@ import { Building2Icon, CrownIcon, ScissorsIcon, UserRoundIcon } from 'lucide-re
 import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
 
-import { SalonTeamManager } from '@/components/profile/salon-team-manager'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -334,8 +333,6 @@ export function ProfileSettings({ profile }: { profile: UserProfile }) {
 					</CardContent>
 				</Card>
 			</div>
-
-			{isOwner && <SalonTeamManager />}
 		</section>
 	)
 }

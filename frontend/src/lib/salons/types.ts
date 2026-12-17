@@ -1,6 +1,10 @@
 import type { z } from 'zod'
 
-import type { inviteMasterSchema, updateSalonSchema } from './schemas'
+import type {
+	inviteMasterSchema,
+	updateMasterSchema,
+	updateSalonSchema,
+} from './schemas'
 
 export type SalonRole = 'OWNER' | 'MASTER'
 export type JoinRequestStatus =
@@ -41,5 +45,21 @@ export type SalonInvitation = {
 	updatedAt: string
 }
 
+export type SalonMaster = {
+	id: string
+	salonId: string
+	userId: string
+	role: SalonRole
+	createdAt: string
+	updatedAt: string
+	user: {
+		id: string
+		email: string
+		name: string | null
+		phone: string
+	}
+}
+
 export type UpdateSalonPayload = z.infer<typeof updateSalonSchema>
 export type InviteMasterPayload = z.infer<typeof inviteMasterSchema>
+export type UpdateMasterPayload = z.infer<typeof updateMasterSchema>

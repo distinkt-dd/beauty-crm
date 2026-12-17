@@ -1,0 +1,605 @@
+'use client'
+
+import {
+	CheckIcon,
+	MailPlusIcon,
+	PencilIcon,
+	ScissorsIcon,
+	Trash2Icon,
+	UserPlusIcon,
+	XIcon,
+} from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+
+import { MasterEditDialog } from '@/components/masters/master-edit-dialog'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import {
+	Field,
+	FieldError,
+	FieldLabel,
+} from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
+import { toast } from '@/components/ui/toast'
+import {
+	getSalonsErrorMessage,
+	inviteMasterSchema,
+	salonsApi,
+	type SalonInvitation,
+	type SalonJoinRequest,
+	type SalonMaster,
+} from '@/lib/salons'
+
+type ConfirmTarget =
+	| { kind: 'remove-master'; master: SalonMaster }
+	| { kind: 'reject-request'; request: SalonJoinRequest }
+	| { kind: 'cancel-invitation'; invitation: SalonInvitation }
+
+export function MastersManager() {
+	const [masters, setMasters] = useState<SalonMaster[]>([])
+	const [requests, setRequests] = useState<SalonJoinRequest[]>([])
+	const [invitations, setInvitations] = useState<SalonInvitation[]>([])
+	const [loading, setLoading] = useState(true)
+	const [errorMessage, setErrorMessage] = useState<string | null>(null)
+	const [email, setEmail] = useState('')
+	const [emailError, setEmailError] = useState<string | undefined>()
+	const [pendingAction, setPendingAction] = useState<string | null>(null)
+	const [editingMaster, setEditingMaster] = useState<SalonMaster | null>(null)
+	const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(
+		null,
+	)
+
+	useEffect(() => {
+		let cancelled = false
+
+		async function loadTeam() {
+			try {
+				const [loadedMasters, loadedRequests, loadedInvitations] =
+					await Promise.all([
+						salonsApi.getMasters(),
+						salonsApi.getJoinRequests(),
+						salonsApi.getInvitations(),
+					])
+				if (cancelled) {
+					return
+				}
+				setMasters(loadedMasters)
+				setRequests(loadedRequests)
+				setInvitations(loadedInvitations)
+				setErrorMessage(null)
+			} catch (error) {
+				if (!cancelled) {
+					setErrorMessage(getSalonsErrorMessage(error))
+				}
+			} finally {
+				if (!cancelled) {
+					setLoading(false)
+				}
+			}
+		}
+
+		void loadTeam()
+
+		return () => {
+			cancelled = true
+		}
+	}, [])
+
+	async function reloadTeam() {
+		const [loadedMasters, loadedRequests, loadedInvitations] =
+			await Promise.all([
+				salonsApi.getMasters(),
+				salonsApi.getJoinRequests(),
+				salonsApi.getInvitations(),
+			])
+		setMasters(loadedMasters)
+		setRequests(loadedRequests)
+		setInvitations(loadedInvitations)
+		setErrorMessage(null)
+	}
+
+	async function handleInvite(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault()
+		if (pendingAction) {
+			return
+		}
+
+		const parsed = inviteMasterSchema.safeParse({ email })
+		if (!parsed.success) {
+			setEmailError(parsed.error.issues[0]?.message)
+			return
+		}
+
+		setEmailError(undefined)
+		setErrorMessage(null)
+		setPendingAction('invite')
+		try {
+			await salonsApi.inviteMaster(parsed.data)
+			setEmail('')
+			toast.add({
+				title: 'Приглашение отправлено',
+				description: `Мастер с почтой ${parsed.data.email} увидит приглашение в кабинете.`,
+				type: 'success',
+			})
+			await reloadTeam()
+		} catch (error) {
+			setErrorMessage(getSalonsErrorMessage(error))
+		} finally {
+			setPendingAction(null)
+		}
+	}
+
+	async function handleRequestAction(
+		requestId: string,
+		action: 'approve' | 'reject',
+	) {
+		if (pendingAction) {
+			return
+		}
+
+		setErrorMessage(null)
+		setPendingAction(`${action}:${requestId}`)
+		try {
+			if (action === 'approve') {
+				await salonsApi.approveJoinRequest(requestId)
+				toast.add({
+					title: 'Запрос подтверждён',
+					description: 'Мастер добавлен в салон.',
+					type: 'success',
+				})
+			} else {
+				await salonsApi.rejectJoinRequest(requestId)
+				toast.add({
+					title: 'Запрос отклонён',
+					type: 'info',
+				})
+			}
+			await reloadTeam()
+		} catch (error) {
+			setErrorMessage(getSalonsErrorMessage(error))
+		} finally {
+			setPendingAction(null)
+		}
+	}
+
+	async function handleConfirmAction(target: ConfirmTarget) {
+		setErrorMessage(null)
+		try {
+			if (target.kind === 'remove-master') {
+				await salonsApi.deleteMaster(target.master.id)
+				toast.add({
+					title: 'Мастер удалён',
+					description: `${target.master.user.name ?? target.master.user.email} больше не состоит в салоне.`,
+					type: 'info',
+				})
+			} else if (target.kind === 'reject-request') {
+				await salonsApi.rejectJoinRequest(target.request.id)
+				toast.add({
+					title: 'Запрос отклонён',
+					type: 'info',
+				})
+			} else {
+				await salonsApi.deleteInvitation(target.invitation.id)
+				toast.add({
+					title: 'Приглашение отменено',
+					description: `Приглашение для ${target.invitation.email} удалено.`,
+					type: 'info',
+				})
+			}
+			await reloadTeam()
+		} catch (error) {
+			const message = getSalonsErrorMessage(error)
+			setErrorMessage(message)
+			toast.add({
+				title: 'Не удалось выполнить действие',
+				description: message,
+				type: 'error',
+			})
+			throw error
+		}
+	}
+
+	const confirmDialog = (() => {
+		if (!confirmTarget) {
+			return null
+		}
+
+		if (confirmTarget.kind === 'remove-master') {
+			const masterName =
+				confirmTarget.master.user.name ?? confirmTarget.master.user.email
+			return {
+				title: 'Удалить мастера из салона?',
+				description: `${masterName} потеряет доступ к салону. Его данные профиля сохранятся, но мастер не сможет работать в салоне, пока его снова не пригласят.`,
+				confirmLabel: 'Удалить мастера',
+				pendingLabel: 'Удаляем...',
+			}
+		}
+
+		if (confirmTarget.kind === 'reject-request') {
+			const requestName =
+				confirmTarget.request.user.name ??
+				confirmTarget.request.user.email
+			return {
+				title: 'Отклонить запрос на вступление?',
+				description: `Запрос от ${requestName} будет отклонён. Мастер сможет отправить новый запрос позже.`,
+				confirmLabel: 'Отклонить запрос',
+				pendingLabel: 'Отклоняем...',
+			}
+		}
+
+		return {
+			title: 'Отменить приглашение?',
+			description: `Приглашение для ${confirmTarget.invitation.email} будет удалено. Мастер не сможет принять его из кабинета.`,
+			confirmLabel: 'Отменить приглашение',
+			pendingLabel: 'Отменяем...',
+		}
+	})()
+
+	return (
+		<section className='flex flex-col gap-6'>
+			<div className='flex flex-col gap-1.5'>
+				<h1 className='font-heading text-2xl font-semibold tracking-tight'>
+					Мастеры
+				</h1>
+				<p className='text-sm text-muted-foreground'>
+					Управляйте мастерами салона, приглашениями и запросами на
+					вступление.
+				</p>
+			</div>
+
+			<Card>
+				<CardHeader>
+					<CardTitle className='flex items-center gap-2'>
+						<MailPlusIcon
+							aria-hidden='true'
+							className='size-4 text-primary'
+						/>
+						Пригласить мастера
+					</CardTitle>
+					<CardDescription>
+						Отправьте приглашение на email — мастер увидит его в своём
+						кабинете и сможет вступить в салон.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<form onSubmit={handleInvite} className='flex flex-col gap-3'>
+						<Field data-invalid={Boolean(emailError)}>
+							<FieldLabel htmlFor='invite-master-email'>
+								Email мастера
+							</FieldLabel>
+							<div className='flex flex-col gap-2 sm:flex-row'>
+								<Input
+									id='invite-master-email'
+									name='email'
+									type='email'
+									autoComplete='off'
+									placeholder='master@example.com'
+									className='h-10 flex-1 rounded-lg px-3.5 text-sm'
+									value={email}
+									onChange={event => {
+										setEmail(event.target.value)
+										setEmailError(undefined)
+									}}
+									aria-invalid={Boolean(emailError) || undefined}
+								/>
+								<Button
+									type='submit'
+									disabled={Boolean(pendingAction)}
+									className='h-10 shrink-0 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-brand hover:bg-primary-hover'
+								>
+									<MailPlusIcon
+										aria-hidden='true'
+										className='size-4'
+									/>
+									{pendingAction === 'invite'
+										? 'Отправляем...'
+										: 'Пригласить'}
+								</Button>
+							</div>
+							<FieldError>{emailError}</FieldError>
+						</Field>
+					</form>
+				</CardContent>
+			</Card>
+
+			<Card>
+				<CardHeader>
+					<CardTitle className='flex items-center gap-2'>
+						<ScissorsIcon
+							aria-hidden='true'
+							className='size-4 text-primary'
+						/>
+						Мастера салона
+					</CardTitle>
+					<CardDescription>
+						Редактируйте данные мастеров или удаляйте их из салона.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					{loading ? (
+						<div className='flex items-center justify-center py-6'>
+							<Spinner className='size-4 text-muted-foreground' />
+						</div>
+					) : masters.length === 0 ? (
+						<p className='rounded-xl border border-dashed border-border px-3 py-4 text-xs text-muted-foreground'>
+							В салоне пока нет мастеров. Пригласите мастера или
+							подтвердите запрос на вступление.
+						</p>
+					) : (
+						<div className='flex flex-col gap-2'>
+							{masters.map(master => (
+								<div
+									key={master.id}
+									className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-warm/60 p-3'
+								>
+									<div className='flex min-w-0 items-center gap-3'>
+										<span className='flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground'>
+											<ScissorsIcon
+												aria-hidden='true'
+												className='size-4'
+											/>
+										</span>
+										<div className='min-w-0'>
+											<p className='truncate text-sm font-medium'>
+												{master.user.name ?? master.user.email}
+											</p>
+											<p className='truncate text-xs text-muted-foreground'>
+												{master.user.email} · {master.user.phone}
+											</p>
+										</div>
+									</div>
+									<div className='flex items-center gap-1.5'>
+										<Button
+											type='button'
+											size='sm'
+											variant='outline'
+											disabled={Boolean(pendingAction)}
+											onClick={() => setEditingMaster(master)}
+											className='rounded-lg'
+										>
+											<PencilIcon
+												aria-hidden='true'
+												className='size-3.5'
+											/>
+											Редактировать
+										</Button>
+										<Button
+											type='button'
+											size='sm'
+											variant='destructive'
+											disabled={Boolean(pendingAction)}
+											onClick={() =>
+												setConfirmTarget({
+													kind: 'remove-master',
+													master,
+												})
+											}
+											className='rounded-lg'
+										>
+											<Trash2Icon
+												aria-hidden='true'
+												className='size-3.5'
+											/>
+											Удалить
+										</Button>
+									</div>
+								</div>
+							))}
+						</div>
+					)}
+				</CardContent>
+			</Card>
+
+			<div className='grid gap-6 lg:grid-cols-2'>
+				<Card>
+					<CardHeader>
+						<CardTitle className='flex items-center gap-2'>
+							<UserPlusIcon
+								aria-hidden='true'
+								className='size-4 text-primary'
+							/>
+							Запросы на вступление
+						</CardTitle>
+						<CardDescription>
+							Подтвердите или отклоните запросы мастеров.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className='flex flex-col gap-2.5'>
+						<div className='flex items-center justify-between gap-2'>
+							<h3 className='font-heading text-sm font-semibold'>
+								Ожидают решения
+							</h3>
+							<Badge variant='secondary'>{requests.length}</Badge>
+						</div>
+						{loading ? (
+							<div className='flex items-center justify-center py-4'>
+								<Spinner className='size-4 text-muted-foreground' />
+							</div>
+						) : requests.length === 0 ? (
+							<p className='rounded-xl border border-dashed border-border px-3 py-4 text-xs text-muted-foreground'>
+								Новых запросов пока нет.
+							</p>
+						) : (
+							<div className='flex flex-col gap-2'>
+								{requests.map(request => (
+									<div
+										key={request.id}
+										className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-warm/60 p-3'
+									>
+										<div className='min-w-0'>
+											<p className='truncate text-sm font-medium'>
+												{request.user.name ??
+													request.user.email}
+											</p>
+											<p className='truncate text-xs text-muted-foreground'>
+												{request.user.email} ·{' '}
+												{request.user.phone}
+											</p>
+										</div>
+										<div className='flex items-center gap-1.5'>
+											<Button
+												type='button'
+												size='sm'
+												disabled={Boolean(pendingAction)}
+												onClick={() => {
+													void handleRequestAction(
+														request.id,
+														'approve',
+													)
+												}}
+												className='rounded-lg'
+											>
+												<CheckIcon
+													aria-hidden='true'
+													className='size-3.5'
+												/>
+												Принять
+											</Button>
+											<Button
+												type='button'
+												size='sm'
+												variant='outline'
+												disabled={Boolean(pendingAction)}
+												onClick={() =>
+													setConfirmTarget({
+														kind: 'reject-request',
+														request,
+													})
+												}
+												className='rounded-lg'
+											>
+												<XIcon
+													aria-hidden='true'
+													className='size-3.5'
+												/>
+												Отклонить
+											</Button>
+										</div>
+									</div>
+								))}
+							</div>
+						)}
+					</CardContent>
+				</Card>
+
+				<Card>
+					<CardHeader>
+						<CardTitle className='flex items-center gap-2'>
+							<MailPlusIcon
+								aria-hidden='true'
+								className='size-4 text-primary'
+							/>
+							Отправленные приглашения
+						</CardTitle>
+						<CardDescription>
+							Ожидают ответа мастера. Приглашение можно отменить.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className='flex flex-col gap-2.5'>
+						<div className='flex items-center justify-between gap-2'>
+							<h3 className='font-heading text-sm font-semibold'>
+								Ожидают ответа
+							</h3>
+							<Badge variant='secondary'>{invitations.length}</Badge>
+						</div>
+						{loading ? (
+							<div className='flex items-center justify-center py-4'>
+								<Spinner className='size-4 text-muted-foreground' />
+							</div>
+						) : invitations.length === 0 ? (
+							<p className='rounded-xl border border-dashed border-border px-3 py-4 text-xs text-muted-foreground'>
+								Приглашений пока нет.
+							</p>
+						) : (
+							<div className='flex flex-col gap-2'>
+								{invitations.map(invitation => (
+									<div
+										key={invitation.id}
+										className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-warm/60 p-3'
+									>
+										<div className='min-w-0'>
+											<p className='truncate text-sm font-medium'>
+												{invitation.email}
+											</p>
+											<p className='text-xs text-muted-foreground'>
+												Ожидает ответа мастера
+											</p>
+										</div>
+										<Button
+											type='button'
+											size='sm'
+											variant='outline'
+											disabled={Boolean(pendingAction)}
+											onClick={() =>
+												setConfirmTarget({
+													kind: 'cancel-invitation',
+													invitation,
+												})
+											}
+											className='rounded-lg'
+										>
+											<XIcon
+												aria-hidden='true'
+												className='size-3.5'
+											/>
+											Отменить
+										</Button>
+									</div>
+								))}
+							</div>
+						)}
+					</CardContent>
+				</Card>
+			</div>
+
+			{errorMessage && (
+				<p
+					role='alert'
+					className='rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive'
+				>
+					{errorMessage}
+				</p>
+			)}
+
+			{editingMaster && (
+				<MasterEditDialog
+					master={editingMaster}
+					onClose={() => setEditingMaster(null)}
+					onUpdated={updated => {
+						setMasters(current =>
+							current.map(master =>
+								master.id === updated.id ? updated : master,
+							),
+						)
+						setEditingMaster(null)
+					}}
+				/>
+			)}
+
+			{confirmDialog && (
+				<ConfirmDialog
+					open
+					onOpenChange={open => {
+						if (!open) {
+							setConfirmTarget(null)
+						}
+					}}
+					title={confirmDialog.title}
+					description={confirmDialog.description}
+					confirmLabel={confirmDialog.confirmLabel}
+					pendingLabel={confirmDialog.pendingLabel}
+					onConfirm={() => handleConfirmAction(confirmTarget!)}
+				/>
+			)}
+		</section>
+	)
+}

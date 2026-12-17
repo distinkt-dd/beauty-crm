@@ -6,6 +6,7 @@ export {
 export {
 	inviteMasterSchema,
 	salonRoleSchema,
+	updateMasterSchema,
 	updateSalonSchema,
 } from './schemas'
 export type {
@@ -15,6 +16,8 @@ export type {
 	Salon,
 	SalonInvitation,
 	SalonJoinRequest,
+	SalonMaster,
 	SalonRole,
+	UpdateMasterPayload,
 	UpdateSalonPayload,
 } from './types'

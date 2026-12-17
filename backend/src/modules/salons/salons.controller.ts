@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -14,10 +15,12 @@ import type {
   TSalon,
   TSalonInvitation,
   TSalonJoinRequest,
+  TSalonMaster,
 } from '../../common/types/salon.js';
 import type { TUserPublic } from '../../common/types/user.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { InviteMasterDto } from './dto/invite-master.dto.js';
+import { UpdateMasterDto } from './dto/update-master.dto.js';
 import { UpdateSalonDto } from './dto/update-salon.dto.js';
 import { SalonsService } from './salons.service.js';
 
@@ -85,5 +88,41 @@ export class SalonsController {
     @Body() dto: InviteMasterDto,
   ): Promise<TSalonInvitation> {
     return this.salonsService.inviteMaster(req.user.id, dto);
+  }
+
+  @Delete('current/invitations/:invitationId')
+  @HttpCode(204)
+  @UseGuards(JwtAuthGuard)
+  deleteInvitation(
+    @Req() req: AuthenticatedRequest,
+    @Param('invitationId') invitationId: string,
+  ): Promise<void> {
+    return this.salonsService.deleteInvitation(req.user.id, invitationId);
+  }
+
+  @Get('current/masters')
+  @UseGuards(JwtAuthGuard)
+  getMasters(@Req() req: AuthenticatedRequest): Promise<TSalonMaster[]> {
+    return this.salonsService.getMasters(req.user.id);
+  }
+
+  @Patch('current/masters/:masterId')
+  @UseGuards(JwtAuthGuard)
+  updateMaster(
+    @Req() req: AuthenticatedRequest,
+    @Param('masterId') masterId: string,
+    @Body() dto: UpdateMasterDto,
+  ): Promise<TSalonMaster> {
+    return this.salonsService.updateMaster(req.user.id, masterId, dto);
+  }
+
+  @Delete('current/masters/:masterId')
+  @HttpCode(204)
+  @UseGuards(JwtAuthGuard)
+  deleteMaster(
+    @Req() req: AuthenticatedRequest,
+    @Param('masterId') masterId: string,
+  ): Promise<void> {
+    return this.salonsService.deleteMaster(req.user.id, masterId);
   }
 }
