@@ -1,0 +1,214 @@
+import { Injectable } from '@nestjs/common';
+import type {
+  TSalon,
+  TSalonInvitation,
+  TSalonJoinRequest,
+} from '../../../common/types/salon.js';
+import {
+  InvitationStatus,
+  JoinRequestStatus,
+  Prisma,
+  SalonRole,
+} from '../../../generated/prisma/client.js';
+import { PrismaService } from '../../../prisma/prisma.service.js';
+
+const SALON_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+const JOIN_REQUEST_SELECT = {
+  id: true,
+  userId: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+  user: {
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      phone: true,
+    },
+  },
+} as const satisfies Prisma.SalonJoinRequestSelect;
+
+const INVITATION_SELECT = {
+  id: true,
+  email: true,
+  status: true,
+  createdAt: true,
+  updatedAt: true,
+} as const satisfies Prisma.SalonInvitationSelect;
+
+@Injectable()
+export class SalonsRepository {
+  constructor(private readonly prismaService: PrismaService) {}
+
+  async findCurrentSalon(userId: string): Promise<TSalon | null> {
+    const membership = await this.prismaService.salonMembership.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        role: true,
+        salon: { select: SALON_SELECT },
+      },
+    });
+
+    if (!membership) {
+      return null;
+    }
+
+    return {
+      ...membership.salon,
+      role: membership.role,
+    };
+  }
+
+  async updateSalonName(
+    salonId: string,
+    name: string,
+  ): Promise<Omit<TSalon, 'role'>> {
+    return this.prismaService.salon.update({
+      where: { id: salonId },
+      data: { name },
+      select: SALON_SELECT,
+    });
+  }
+
+  async findJoinRequests(salonId: string): Promise<TSalonJoinRequest[]> {
+    return this.prismaService.salonJoinRequest.findMany({
+      where: {
+        salonId,
+        status: JoinRequestStatus.PENDING,
+      },
+      select: JOIN_REQUEST_SELECT,
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async findJoinRequest(
+    salonId: string,
+    requestId: string,
+  ): Promise<TSalonJoinRequest | null> {
+    return this.prismaService.salonJoinRequest.findFirst({
+      where: { id: requestId, salonId },
+      select: JOIN_REQUEST_SELECT,
+    });
+  }
+
+  async approveJoinRequest(
+    salonId: string,
+    requestId: string,
+    userId: string,
+  ): Promise<boolean> {
+    return this.prismaService.$transaction(async (tx) => {
+      const updated = await tx.salonJoinRequest.updateMany({
+        where: {
+          id: requestId,
+          salonId,
+          status: JoinRequestStatus.PENDING,
+        },
+        data: { status: JoinRequestStatus.APPROVED },
+      });
+      if (updated.count !== 1) {
+        return false;
+      }
+
+      await tx.salonMembership.create({
+        data: {
+          salonId,
+          userId,
+          role: SalonRole.MASTER,
+        },
+      });
+      return true;
+    });
+  }
+
+  async rejectJoinRequest(
+    salonId: string,
+    requestId: string,
+  ): Promise<boolean> {
+    const updated = await this.prismaService.salonJoinRequest.updateMany({
+      where: {
+        id: requestId,
+        salonId,
+        status: JoinRequestStatus.PENDING,
+      },
+      data: { status: JoinRequestStatus.REJECTED },
+    });
+
+    return updated.count === 1;
+  }
+
+  async findMembershipByUserId(
+    userId: string,
+  ): Promise<{ id: string; salonId: string } | null> {
+    return this.prismaService.salonMembership.findFirst({
+      where: { userId },
+      select: { id: true, salonId: true },
+    });
+  }
+
+  async findUserByEmail(email: string): Promise<{
+    id: string;
+    email: string;
+    role: SalonRole | null;
+    memberships: Array<{ salonId: string }>;
+  } | null> {
+    return this.prismaService.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        memberships: {
+          select: { salonId: true },
+          take: 1,
+        },
+      },
+    });
+  }
+
+  async findPendingInvitation(
+    salonId: string,
+    email: string,
+  ): Promise<{ id: string } | null> {
+    return this.prismaService.salonInvitation.findFirst({
+      where: {
+        salonId,
+        email,
+        status: InvitationStatus.PENDING,
+      },
+      select: { id: true },
+    });
+  }
+
+  async findInvitations(salonId: string): Promise<TSalonInvitation[]> {
+    return this.prismaService.salonInvitation.findMany({
+      where: {
+        salonId,
+        status: InvitationStatus.PENDING,
+      },
+      select: INVITATION_SELECT,
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async createInvitation(data: {
+    salonId: string;
+    email: string;
+  }): Promise<TSalonInvitation> {
+    return this.prismaService.salonInvitation.create({
+      data: {
+        ...data,
+        status: InvitationStatus.PENDING,
+      },
+      select: INVITATION_SELECT,
+    });
+  }
+}

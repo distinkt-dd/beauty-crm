@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
 import { Suspense } from 'react'
 
 import { ModulesWorkspace } from '@/components/modules/modules-workspace'
 import { Spinner } from '@/components/ui/spinner'
-import { verifySession } from '@/lib/auth/dal'
+import { requireCompletedProfile } from '@/lib/profile/dal'
 
 export const metadata: Metadata = {
 	title: 'Модули — beauty-crm',
@@ -25,7 +26,10 @@ export default function ModulesPage() {
 }
 
 async function ModulesContent() {
-	await verifySession('/dashboard/modules')
+	const profile = await requireCompletedProfile('/dashboard/modules')
+	if (profile.role !== 'OWNER') {
+		redirect('/dashboard')
+	}
 
 	return <ModulesWorkspace />
 }

@@ -2,7 +2,7 @@ export const ACCESS_TOKEN_COOKIE = 'access_token'
 export const DEFAULT_AUTH_REDIRECT = '/dashboard'
 
 export const AUTH_ROUTES = ['/login', '/register'] as const
-export const PROTECTED_ROUTES = ['/dashboard'] as const
+export const PROTECTED_ROUTES = ['/dashboard', '/onboarding'] as const
 
 function matchesRoute(pathname: string, route: string): boolean {
 	return pathname === route || pathname.startsWith(`${route}/`)
