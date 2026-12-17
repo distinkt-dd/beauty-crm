@@ -1,25 +1,11 @@
 'use client'
 
-import { ApiError, ApiValidationError, type AuthUser } from '@/lib/api'
+import { ApiError, ApiValidationError } from '@/lib/api'
 
+import { loginSchema, registerFormSchema } from './schemas'
 import { authSession } from './session'
-import {
-	getEmailError,
-	getPasswordConfirmError,
-	getPasswordError,
-	getPhoneError,
-	normalizeEmail,
-	normalizePhone,
-} from './validation'
-
-export type AuthField = 'email' | 'phone' | 'password' | 'passwordConfirm'
-
-export type AuthFormState = {
-	status: 'idle' | 'success' | 'error'
-	message: string | null
-	fieldErrors: Partial<Record<AuthField, string>>
-	user: AuthUser | null
-}
+import type { AuthFieldErrors, AuthFormState } from './types'
+import { getAuthFieldErrors } from './validation'
 
 export const initialAuthFormState: AuthFormState = {
 	status: 'idle',
@@ -28,21 +14,7 @@ export const initialAuthFormState: AuthFormState = {
 	user: null,
 }
 
-function collectFieldErrors(
-	entries: Array<[AuthField, string | null]>,
-): Partial<Record<AuthField, string>> {
-	const fieldErrors: Partial<Record<AuthField, string>> = {}
-	for (const [field, error] of entries) {
-		if (error) {
-			fieldErrors[field] = error
-		}
-	}
-	return fieldErrors
-}
-
-function validationErrorState(
-	fieldErrors: Partial<Record<AuthField, string>>,
-): AuthFormState {
+function validationErrorState(fieldErrors: AuthFieldErrors): AuthFormState {
 	return {
 		status: 'error',
 		message: 'Проверьте правильность заполнения полей',
@@ -66,23 +38,23 @@ export async function loginAction(
 	_previousState: AuthFormState,
 	formData: FormData,
 ): Promise<AuthFormState> {
-	const rawEmail = formData.get('email')
-	const rawPassword = formData.get('password')
-	const fieldErrors = collectFieldErrors([
-		['email', getEmailError(rawEmail)],
-		['password', getPasswordError(rawPassword)],
-	])
+	const parsed = loginSchema.safeParse({
+		email: formData.get('email'),
+		password: formData.get('password'),
+	})
 
-	if (Object.keys(fieldErrors).length > 0) {
-		return validationErrorState(fieldErrors)
+	if (!parsed.success) {
+		return validationErrorState(getAuthFieldErrors(parsed.error))
 	}
 
 	try {
-		const user = await authSession.login({
-			email: normalizeEmail(rawEmail as string),
-			password: rawPassword as string,
-		})
-		return { status: 'success', message: null, fieldErrors: {}, user }
+		const user = await authSession.login(parsed.data)
+		return {
+			status: 'success',
+			message: 'Вы вошли в аккаунт.',
+			fieldErrors: {},
+			user,
+		}
 	} catch (error) {
 		return errorState(error)
 	}
@@ -92,30 +64,22 @@ export async function registerAction(
 	_previousState: AuthFormState,
 	formData: FormData,
 ): Promise<AuthFormState> {
-	const rawEmail = formData.get('email')
-	const rawPhone = formData.get('phone')
-	const rawPassword = formData.get('password')
-	const rawPasswordConfirm = formData.get('passwordConfirm')
-	const passwordConfirmError =
-		typeof rawPassword === 'string'
-			? getPasswordConfirmError(rawPassword, rawPasswordConfirm)
-			: null
-	const fieldErrors = collectFieldErrors([
-		['email', getEmailError(rawEmail)],
-		['phone', getPhoneError(rawPhone)],
-		['password', getPasswordError(rawPassword)],
-		['passwordConfirm', passwordConfirmError],
-	])
+	const parsed = registerFormSchema.safeParse({
+		email: formData.get('email'),
+		phone: formData.get('phone'),
+		password: formData.get('password'),
+		passwordConfirm: formData.get('passwordConfirm'),
+	})
 
-	if (Object.keys(fieldErrors).length > 0) {
-		return validationErrorState(fieldErrors)
+	if (!parsed.success) {
+		return validationErrorState(getAuthFieldErrors(parsed.error))
 	}
 
 	try {
 		const user = await authSession.register({
-			email: normalizeEmail(rawEmail as string),
-			phone: normalizePhone(rawPhone as string),
-			password: rawPassword as string,
+			email: parsed.data.email,
+			phone: parsed.data.phone,
+			password: parsed.data.password,
 		})
 		return {
 			status: 'success',
