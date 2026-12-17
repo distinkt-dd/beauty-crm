@@ -7,6 +7,7 @@ import {
 	LayoutDashboardIcon,
 	ScissorsIcon,
 	SparklesIcon,
+	UserRoundIcon,
 	UsersIcon,
 	type LucideIcon,
 } from 'lucide-react'
@@ -35,6 +36,7 @@ import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { BookingsProvider } from '@/lib/bookings'
 import { ModulesProvider, useModules, type ModuleId } from '@/lib/modules'
+import type { ProfileRole } from '@/lib/profile'
 
 type NavigationItem = {
 	href: string
@@ -46,6 +48,11 @@ type NavigationItem = {
 const navigation: readonly NavigationItem[] = [
 	{ href: '/dashboard', label: 'Обзор', icon: LayoutDashboardIcon },
 	{
+		href: '/dashboard/profile',
+		label: 'Профиль',
+		icon: UserRoundIcon,
+	},
+	{
 		href: '/dashboard/bookings',
 		label: 'Записи',
 		icon: CalendarIcon,
@@ -56,20 +63,33 @@ const navigation: readonly NavigationItem[] = [
 	{ href: '/dashboard/analytics', label: 'Аналитика', icon: BarChart3Icon },
 ]
 
-export function DashboardShell({ children }: { children: ReactNode }) {
+export function DashboardShell({
+	children,
+	role,
+}: {
+	children: ReactNode
+	role: ProfileRole | null
+}) {
 	return (
 		<ModulesProvider>
 			<BookingsProvider>
-				<DashboardChrome>{children}</DashboardChrome>
+				<DashboardChrome role={role}>{children}</DashboardChrome>
 				<Toaster />
 			</BookingsProvider>
 		</ModulesProvider>
 	)
 }
 
-function DashboardChrome({ children }: { children: ReactNode }) {
+function DashboardChrome({
+	children,
+	role,
+}: {
+	children: ReactNode
+	role: ProfileRole | null
+}) {
 	const pathname = usePathname()
 	const { catalog, isConnected, connectedCount } = useModules()
+	const canManageModules = role === 'OWNER'
 	const visibleNavigation = navigation.filter(
 		item => !item.moduleId || isConnected(item.moduleId),
 	)
@@ -119,30 +139,37 @@ function DashboardChrome({ children }: { children: ReactNode }) {
 								</SidebarMenu>
 							</SidebarGroupContent>
 						</SidebarGroup>
-						<SidebarGroup>
-							<SidebarGroupLabel>Платформа</SidebarGroupLabel>
-							<SidebarGroupContent>
-								<SidebarMenu className='gap-1'>
-									<SidebarMenuItem>
-										<SidebarMenuButton
-											isActive={
-												pathname === '/dashboard/modules' ||
-												pathname.startsWith('/dashboard/modules/')
-											}
-											tooltip='Модули'
-											render={<Link href='/dashboard/modules' />}
-											className='h-10 rounded-lg px-3'
-										>
-											<BlocksIcon aria-hidden='true' />
-											<span>Модули</span>
-											<span className='ml-auto rounded-full bg-accent px-2 py-0.5 text-[0.6875rem] font-semibold text-accent-foreground group-data-[collapsible=icon]:hidden'>
-												{connectedCount} из {catalog.length}
-											</span>
-										</SidebarMenuButton>
-									</SidebarMenuItem>
-								</SidebarMenu>
-							</SidebarGroupContent>
-						</SidebarGroup>
+						{canManageModules && (
+							<SidebarGroup>
+								<SidebarGroupLabel>Платформа</SidebarGroupLabel>
+								<SidebarGroupContent>
+									<SidebarMenu className='gap-1'>
+										<SidebarMenuItem>
+											<SidebarMenuButton
+												isActive={
+													pathname === '/dashboard/modules' ||
+													pathname.startsWith(
+														'/dashboard/modules/',
+													)
+												}
+												tooltip='Модули'
+												render={
+													<Link href='/dashboard/modules' />
+												}
+												className='h-10 rounded-lg px-3'
+											>
+												<BlocksIcon aria-hidden='true' />
+												<span>Модули</span>
+												<span className='ml-auto rounded-full bg-accent px-2 py-0.5 text-[0.6875rem] font-semibold text-accent-foreground group-data-[collapsible=icon]:hidden'>
+													{connectedCount} из{' '}
+													{catalog.length}
+												</span>
+											</SidebarMenuButton>
+										</SidebarMenuItem>
+									</SidebarMenu>
+								</SidebarGroupContent>
+							</SidebarGroup>
+						)}
 					</SidebarContent>
 					<SidebarRail />
 				</Sidebar>

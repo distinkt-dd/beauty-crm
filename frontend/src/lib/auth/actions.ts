@@ -76,14 +76,18 @@ export async function registerAction(
 	}
 
 	try {
-		const user = await authSession.register({
+		await authSession.register({
 			email: parsed.data.email,
 			phone: parsed.data.phone,
 			password: parsed.data.password,
 		})
+		const user = await authSession.login({
+			email: parsed.data.email,
+			password: parsed.data.password,
+		})
 		return {
 			status: 'success',
-			message: 'Аккаунт создан. Войдите в аккаунт.',
+			message: 'Аккаунт создан. Настройте профиль.',
 			fieldErrors: {},
 			user,
 		}

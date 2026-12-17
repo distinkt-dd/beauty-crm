@@ -3,7 +3,7 @@ import { Suspense } from 'react'
 
 import { BookingsPanel } from '@/components/bookings/bookings-panel'
 import { Spinner } from '@/components/ui/spinner'
-import { verifySession } from '@/lib/auth/dal'
+import { requireCompletedProfile } from '@/lib/profile/dal'
 
 export const metadata: Metadata = {
 	title: 'Записи — beauty-crm',
@@ -25,7 +25,7 @@ export default function BookingsPage() {
 }
 
 async function BookingsContent() {
-	await verifySession('/dashboard/bookings')
+	await requireCompletedProfile('/dashboard/bookings')
 
 	return <BookingsPanel />
 }

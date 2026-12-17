@@ -22,6 +22,19 @@ enum ModuleStatus {
   IN_DEVELOPMENT
 }
 
+enum JoinRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
 model User {
   id String @id @default(uuid())
 
@@ -29,8 +42,12 @@ model User {
   phone    String @unique
   password String
 
+  name String?
+  role SalonRole?
+
   refreshTokens RefreshToken[]
   memberships   SalonMembership[]
+  joinRequests  SalonJoinRequest[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -44,8 +61,10 @@ model Salon {
   name String
   slug String @unique
 
-  memberships SalonMembership[]
-  modules     SalonModule[]
+  memberships  SalonMembership[]
+  modules      SalonModule[]
+  joinRequests SalonJoinRequest[]
+  invitations  SalonInvitation[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -107,6 +126,41 @@ model SalonModule {
   @@index([moduleId])
   @@index([parentId])
   @@map("salon_modules")
+}
+
+model SalonJoinRequest {
+  id String @id @default(uuid())
+
+  salonId String @map("salon_id")
+  userId  String @map("user_id")
+  status  JoinRequestStatus @default(PENDING)
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([salonId])
+  @@index([userId])
+  @@map("salon_join_requests")
+}
+
+model SalonInvitation {
+  id String @id @default(uuid())
+
+  salonId String @map("salon_id")
+  email   String
+  status  InvitationStatus @default(PENDING)
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([salonId])
+  @@index([email])
+  @@map("salon_invitations")
 }
 
 model RefreshToken {

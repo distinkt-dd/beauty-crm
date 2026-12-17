@@ -1,5 +1,14 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+
+const EMAIL_ASCII_FORMAT =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
 export class LoginUserDto {
   @Transform(({ value }) =>
@@ -7,6 +16,9 @@ export class LoginUserDto {
   )
   @IsString({ message: 'Email должен быть строкой!' })
   @IsEmail({}, { message: 'Email должен быть валидным email адресом!' })
+  @Matches(EMAIL_ASCII_FORMAT, {
+    message: 'Email должен содержать только латинские буквы и цифры!',
+  })
   @MaxLength(64, { message: 'Email не может быть больше 64 символов!' })
   email: string;
 

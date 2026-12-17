@@ -9,6 +9,8 @@ import {
 
 const PHONE_ALLOWED_CHARS = /^\+?[\d\s()-]+$/;
 const PHONE_FORMAT = /^\+7\d{10}$/;
+const EMAIL_ASCII_FORMAT =
+  /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
 export function normalizePhone(value: unknown): unknown {
   if (typeof value !== 'string') return value;
@@ -35,6 +37,9 @@ export class RegistrationUserDto {
   )
   @IsString({ message: 'Email должен быть строкой!' })
   @IsEmail({}, { message: 'Email должен быть валидным email адресом!' })
+  @Matches(EMAIL_ASCII_FORMAT, {
+    message: 'Email должен содержать только латинские буквы и цифры!',
+  })
   @MaxLength(64, { message: 'Email не может быть больше 64 символов!' })
   email: string;
 

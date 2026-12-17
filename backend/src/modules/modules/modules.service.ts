@@ -25,7 +25,12 @@ export class ModulesService {
     salonId: string;
     modules: TSalonModule[];
   }> {
-    const salon = await this.modulesRepository.findOrCreateOwnedSalon(userId);
+    const salon = await this.modulesRepository.findCurrentSalon(userId);
+    if (!salon) {
+      throw new ForbiddenException(
+        'Сначала настройте профиль и салон!',
+      );
+    }
 
     return {
       salonId: salon.id,
