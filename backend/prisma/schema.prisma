@@ -17,6 +17,11 @@ enum SalonRole {
   MASTER
 }
 
+enum ModuleStatus {
+  AVAILABLE
+  IN_DEVELOPMENT
+}
+
 model User {
   id String @id @default(uuid())
 
@@ -72,6 +77,8 @@ model Module {
   title       String
   description String
   category    String
+  features    String[]     @default([])
+  status      ModuleStatus @default(AVAILABLE)
 
   salons SalonModule[]
 

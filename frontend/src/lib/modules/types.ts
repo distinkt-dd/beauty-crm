@@ -1,12 +1,6 @@
-import type { LucideIcon } from 'lucide-react'
+export type ModuleId = string
 
-export type ModuleId =
-	| 'booking'
-	| 'notifications'
-	| 'ai-admin'
-	| 'reviews'
-	| 'payments'
-	| 'calendar'
+export type ModuleStatus = 'AVAILABLE' | 'IN_DEVELOPMENT'
 
 export type ModuleTreeParent = 'core' | ModuleId
 
@@ -16,11 +10,24 @@ export type ModuleDefinition = {
 	category: string
 	description: string
 	features: readonly string[]
-	icon: LucideIcon
-	href?: string
+	status: ModuleStatus
 }
 
 export type ModuleConnection = {
 	moduleId: ModuleId
 	parentId: ModuleTreeParent
+}
+
+export type SalonModuleConnection = {
+	id: string
+	salonId: string
+	moduleId: ModuleId
+	parentId: string | null
+	connectedAt: string
+	module: ModuleDefinition
+}
+
+export type CurrentSalonModules = {
+	salonId: string
+	modules: SalonModuleConnection[]
 }

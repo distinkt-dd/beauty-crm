@@ -9,7 +9,7 @@ import type {
   TSalonMembershipAccess,
   TSalonModule,
 } from '../../common/types/module.js';
-import { SalonRole } from '../../generated/prisma/client.js';
+import { ModuleStatus, SalonRole } from '../../generated/prisma/client.js';
 import { ConnectModuleDto } from './dto/connect-module.dto.js';
 import { ModulesRepository } from './repositories/modules.repository.js';
 
@@ -19,6 +19,18 @@ export class ModulesService {
 
   getCatalog(): Promise<TModule[]> {
     return this.modulesRepository.findAllModules();
+  }
+
+  async getCurrentSalon(userId: string): Promise<{
+    salonId: string;
+    modules: TSalonModule[];
+  }> {
+    const salon = await this.modulesRepository.findOrCreateOwnedSalon(userId);
+
+    return {
+      salonId: salon.id,
+      modules: await this.modulesRepository.findSalonModules(salon.id),
+    };
   }
 
   async getSalonModules(
@@ -40,6 +52,12 @@ export class ModulesService {
     const module = await this.modulesRepository.findModuleById(dto.moduleId);
     if (!module) {
       throw new NotFoundException('Модуль не найден!');
+    }
+
+    if (module.status === ModuleStatus.IN_DEVELOPMENT) {
+      throw new ForbiddenException(
+        `Модуль «${module.title}» ещё в разработке и не может быть подключён!`,
+      );
     }
 
     const existingConnection = await this.modulesRepository.findSalonModule(

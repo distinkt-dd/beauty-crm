@@ -4,6 +4,7 @@ import type {
   TSalonMembershipAccess,
   TSalonModule,
 } from '../../../common/types/module.js';
+import { SalonRole } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 
 export type TConnectSalonModule = {
@@ -17,6 +18,8 @@ const MODULE_SELECT = {
   title: true,
   description: true,
   category: true,
+  features: true,
+  status: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -55,6 +58,35 @@ export class ModulesRepository {
     return this.prismaService.salonMembership.findUnique({
       where: { salonId_userId: { salonId, userId } },
       select: { role: true },
+    });
+  }
+
+  async findOrCreateOwnedSalon(userId: string): Promise<{ id: string }> {
+    const membership = await this.prismaService.salonMembership.findFirst({
+      where: { userId, role: SalonRole.OWNER },
+      select: { salon: { select: { id: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    if (membership) {
+      return membership.salon;
+    }
+
+    const slug = `salon-${userId}`;
+    return this.prismaService.salon.upsert({
+      where: { slug },
+      update: {},
+      create: {
+        name: 'Мой салон',
+        slug,
+        memberships: {
+          create: {
+            userId,
+            role: SalonRole.OWNER,
+          },
+        },
+      },
+      select: { id: true },
     });
   }
 

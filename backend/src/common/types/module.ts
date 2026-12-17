@@ -1,10 +1,15 @@
-import type { SalonRole } from '../../generated/prisma/client.js';
+import type {
+  ModuleStatus,
+  SalonRole,
+} from '../../generated/prisma/client.js';
 
 export type TModule = {
   id: string;
   title: string;
   description: string;
   category: string;
+  features: string[];
+  status: ModuleStatus;
   createdAt: Date;
   updatedAt: Date;
 };

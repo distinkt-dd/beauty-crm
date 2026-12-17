@@ -4,144 +4,161 @@ import {
 	createContext,
 	useCallback,
 	useContext,
+	useEffect,
 	useMemo,
-	useSyncExternalStore,
+	useState,
 	type ReactNode,
 } from 'react'
 
-import {
-	createLocalStorageStore,
-	useIsHydrated,
-} from '@/lib/storage/local-storage-store'
-
-import { isModuleId } from './catalog'
-import type { ModuleConnection, ModuleId, ModuleTreeParent } from './types'
-
-export const MODULE_CONNECTIONS_STORAGE_KEY =
-	'beauty-crm:module-connections:v1'
+import { getModulesErrorMessage, modulesApi } from './api'
+import { getModulesCatalog } from './server'
+import type {
+	CurrentSalonModules,
+	ModuleConnection,
+	ModuleDefinition,
+	ModuleId,
+	ModuleTreeParent,
+	SalonModuleConnection,
+} from './types'
 
 type ModulesContextValue = {
+	catalog: readonly ModuleDefinition[]
 	connections: ModuleConnection[]
 	hydrated: boolean
+	error: string | null
 	connectedCount: number
 	isConnected: (moduleId: ModuleId) => boolean
-	getParent: (moduleId: ModuleId) => ModuleTreeParent | null
-	connectModule: (moduleId: ModuleId, parentId?: ModuleTreeParent) => void
-	disconnectModule: (moduleId: ModuleId) => void
+	getModule: (moduleId: ModuleId) => ModuleDefinition | undefined
+	connectModule: (
+		moduleId: ModuleId,
+		parentId?: ModuleTreeParent,
+	) => Promise<void>
+	disconnectModule: (moduleId: ModuleId) => Promise<void>
 }
 
 const ModulesContext = createContext<ModulesContextValue | null>(null)
 
-function parseConnections(raw: string | null): ModuleConnection[] | null {
-	if (!raw) {
-		return null
-	}
+function toModuleConnections(
+	salonModules: SalonModuleConnection[],
+): ModuleConnection[] {
+	const moduleByConnectionId = new Map(
+		salonModules.map(item => [item.id, item.moduleId]),
+	)
 
-	try {
-		const data: unknown = JSON.parse(raw)
-		if (!Array.isArray(data)) {
-			return null
-		}
-
-		const candidates: ModuleConnection[] = []
-		const seen = new Set<ModuleId>()
-
-		for (const item of data) {
-			if (typeof item !== 'object' || item === null) {
-				continue
-			}
-			const { moduleId, parentId } = item as {
-				moduleId?: unknown
-				parentId?: unknown
-			}
-			if (!isModuleId(moduleId) || seen.has(moduleId)) {
-				continue
-			}
-			if (parentId !== 'core' && !isModuleId(parentId)) {
-				continue
-			}
-			seen.add(moduleId)
-			candidates.push({ moduleId, parentId })
-		}
-
-		const accepted = new Map<ModuleId, ModuleConnection>()
-		const validParents = new Set<string>(['core'])
-		let changed = true
-
-		while (changed) {
-			changed = false
-			for (const candidate of candidates) {
-				if (
-					accepted.has(candidate.moduleId) ||
-					!validParents.has(candidate.parentId)
-				) {
-					continue
-				}
-				accepted.set(candidate.moduleId, candidate)
-				validParents.add(candidate.moduleId)
-				changed = true
-			}
-		}
-
-		return Array.from(accepted.values())
-	} catch {
-		return null
-	}
+	return salonModules.map(item => ({
+		moduleId: item.moduleId,
+		parentId: item.parentId
+			? (moduleByConnectionId.get(item.parentId) ?? 'core')
+			: 'core',
+	}))
 }
 
-const EMPTY_CONNECTIONS: ModuleConnection[] = []
-
-const modulesStore = createLocalStorageStore<ModuleConnection[]>({
-	key: MODULE_CONNECTIONS_STORAGE_KEY,
-	parse: parseConnections,
-	fallback: () => EMPTY_CONNECTIONS,
-	serverSnapshot: EMPTY_CONNECTIONS,
-})
-
 export function ModulesProvider({ children }: { children: ReactNode }) {
-	const connections = useSyncExternalStore(
-		modulesStore.subscribe,
-		modulesStore.getSnapshot,
-		modulesStore.getServerSnapshot,
-	)
-	const hydrated = useIsHydrated()
+	const [catalog, setCatalog] = useState<ModuleDefinition[]>([])
+	const [salonId, setSalonId] = useState<string | null>(null)
+	const [connections, setConnections] = useState<ModuleConnection[]>([])
+	const [hydrated, setHydrated] = useState(false)
+	const [error, setError] = useState<string | null>(null)
+
+	useEffect(() => {
+		let cancelled = false
+
+		async function loadModules() {
+			try {
+				const [loadedCatalog, salon] = await Promise.all([
+					getModulesCatalog(),
+					modulesApi.getCurrentSalon(),
+				])
+
+				if (cancelled) {
+					return
+				}
+
+				applySalonState(loadedCatalog, salon)
+				setError(null)
+			} catch (loadError) {
+				if (!cancelled) {
+					setError(getModulesErrorMessage(loadError))
+				}
+			} finally {
+				if (!cancelled) {
+					setHydrated(true)
+				}
+			}
+		}
+
+		function applySalonState(
+			loadedCatalog: ModuleDefinition[],
+			salon: CurrentSalonModules,
+		) {
+			setCatalog(loadedCatalog)
+			setSalonId(salon.salonId)
+			setConnections(toModuleConnections(salon.modules))
+		}
+
+		void loadModules()
+
+		return () => {
+			cancelled = true
+		}
+	}, [])
 
 	const connectModule = useCallback(
-		(moduleId: ModuleId, parentId: ModuleTreeParent = 'core') => {
-			const current = modulesStore.getSnapshot()
-			if (current.some(item => item.moduleId === moduleId)) {
-				return
+		async (moduleId: ModuleId, parentId: ModuleTreeParent = 'core') => {
+			if (!salonId) {
+				throw new Error('Салон ещё не загружен')
 			}
-			const parentExists =
-				parentId === 'core' ||
-				current.some(item => item.moduleId === parentId)
-			modulesStore.set([
-				...current,
-				{
-					moduleId,
-					parentId: parentExists ? parentId : 'core',
-				},
-			])
+
+			await modulesApi.connectModule(
+				salonId,
+				parentId === 'core'
+					? { moduleId }
+					: { moduleId, parentModuleId: parentId },
+			)
+
+			setConnections(current => {
+				if (current.some(item => item.moduleId === moduleId)) {
+					return current
+				}
+				const parentExists =
+					parentId === 'core' ||
+					current.some(item => item.moduleId === parentId)
+				return [
+					...current,
+					{
+						moduleId,
+						parentId: parentExists ? parentId : 'core',
+					},
+				]
+			})
 		},
-		[],
+		[salonId],
 	)
 
-	const disconnectModule = useCallback((moduleId: ModuleId) => {
-		const current = modulesStore.getSnapshot()
-		const target = current.find(item => item.moduleId === moduleId)
-		if (!target) {
-			return
-		}
-		modulesStore.set(
-			current
-				.filter(item => item.moduleId !== moduleId)
-				.map(item =>
-					item.parentId === moduleId
-						? { ...item, parentId: target.parentId }
-						: item,
-				),
-		)
-	}, [])
+	const disconnectModule = useCallback(
+		async (moduleId: ModuleId) => {
+			if (!salonId) {
+				throw new Error('Салон ещё не загружен')
+			}
+
+			await modulesApi.disconnectModule(salonId, moduleId)
+
+			setConnections(current => {
+				const target = current.find(item => item.moduleId === moduleId)
+				if (!target) {
+					return current
+				}
+				return current
+					.filter(item => item.moduleId !== moduleId)
+					.map(item =>
+						item.parentId === moduleId
+							? { ...item, parentId: target.parentId }
+							: item,
+					)
+			})
+		},
+		[salonId],
+	)
 
 	const connectedIds = useMemo(
 		() => new Set(connections.map(item => item.moduleId)),
@@ -150,17 +167,25 @@ export function ModulesProvider({ children }: { children: ReactNode }) {
 
 	const value = useMemo<ModulesContextValue>(
 		() => ({
+			catalog,
 			connections,
 			hydrated,
+			error,
 			connectedCount: connections.length,
 			isConnected: moduleId => connectedIds.has(moduleId),
-			getParent: moduleId =>
-				connections.find(item => item.moduleId === moduleId)?.parentId ??
-				null,
+			getModule: moduleId => catalog.find(item => item.id === moduleId),
 			connectModule,
 			disconnectModule,
 		}),
-		[connections, connectedIds, connectModule, disconnectModule, hydrated],
+		[
+			catalog,
+			connectedIds,
+			connectModule,
+			connections,
+			disconnectModule,
+			error,
+			hydrated,
+		],
 	)
 
 	return (

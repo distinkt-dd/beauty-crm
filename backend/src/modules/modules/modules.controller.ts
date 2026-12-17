@@ -18,7 +18,6 @@ import { ModulesService } from './modules.service.js';
 type AuthenticatedRequest = Request & { user: TUserPublic };
 
 @Controller('modules')
-@UseGuards(JwtAuthGuard)
 export class ModulesController {
   constructor(private readonly modulesService: ModulesService) {}
 
@@ -27,7 +26,14 @@ export class ModulesController {
     return this.modulesService.getCatalog();
   }
 
+  @Get('salons/current')
+  @UseGuards(JwtAuthGuard)
+  getCurrentSalon(@Req() req: AuthenticatedRequest) {
+    return this.modulesService.getCurrentSalon(req.user.id);
+  }
+
   @Get('salons/:salonId')
+  @UseGuards(JwtAuthGuard)
   getSalonModules(
     @Req() req: AuthenticatedRequest,
     @Param('salonId') salonId: string,
@@ -36,6 +42,7 @@ export class ModulesController {
   }
 
   @Post('salons/:salonId')
+  @UseGuards(JwtAuthGuard)
   connectModule(
     @Req() req: AuthenticatedRequest,
     @Param('salonId') salonId: string,
@@ -46,6 +53,7 @@ export class ModulesController {
 
   @Delete('salons/:salonId/:moduleId')
   @HttpCode(204)
+  @UseGuards(JwtAuthGuard)
   disconnectModule(
     @Req() req: AuthenticatedRequest,
     @Param('salonId') salonId: string,

@@ -34,12 +34,7 @@ import {
 import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { BookingsProvider } from '@/lib/bookings'
-import {
-	MODULE_CATALOG,
-	ModulesProvider,
-	useModules,
-	type ModuleId,
-} from '@/lib/modules'
+import { ModulesProvider, useModules, type ModuleId } from '@/lib/modules'
 
 type NavigationItem = {
 	href: string
@@ -74,7 +69,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
 function DashboardChrome({ children }: { children: ReactNode }) {
 	const pathname = usePathname()
-	const { isConnected, connectedCount } = useModules()
+	const { catalog, isConnected, connectedCount } = useModules()
 	const visibleNavigation = navigation.filter(
 		item => !item.moduleId || isConnected(item.moduleId),
 	)
@@ -141,7 +136,7 @@ function DashboardChrome({ children }: { children: ReactNode }) {
 											<BlocksIcon aria-hidden='true' />
 											<span>Модули</span>
 											<span className='ml-auto rounded-full bg-accent px-2 py-0.5 text-[0.6875rem] font-semibold text-accent-foreground group-data-[collapsible=icon]:hidden'>
-												{connectedCount} из {MODULE_CATALOG.length}
+												{connectedCount} из {catalog.length}
 											</span>
 										</SidebarMenuButton>
 									</SidebarMenuItem>
