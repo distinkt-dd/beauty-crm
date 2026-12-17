@@ -19,9 +19,7 @@ export default function LoginPage() {
 				<h1 className='font-heading text-2xl font-bold tracking-tight'>
 					Добро пожаловать
 				</h1>
-				<p className='text-sm text-muted-foreground'>
-					Войдите в свой аккаунт
-				</p>
+				<p className='text-sm text-muted-foreground'>Войдите в свой аккаунт</p>
 			</div>
 			<form className='flex flex-col gap-5'>
 				<FieldGroup className='gap-4'>
