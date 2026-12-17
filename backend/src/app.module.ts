@@ -5,11 +5,12 @@ import { AppService } from './app.service.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { CsrfGuard } from './common/guards/csrf.guard.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { ModulesModule } from './modules/modules/modules.module.js';
 import { TokenModule } from './modules/token/token.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
-  imports: [PrismaModule, AuthModule, TokenModule],
+  imports: [PrismaModule, AuthModule, ModulesModule, TokenModule],
   controllers: [AppController],
   providers: [
     AppService,
