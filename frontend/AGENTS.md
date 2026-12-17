@@ -15,3 +15,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+<!-- BEGIN:project-docs -->
+
+## Документация — единственный источник правды
+
+Перед написанием или изменением кода сверяйся с официальной документацией, а не с памятью модели. Единственный источник правды для проекта:
+
+- Next.js 16 (frontend): https://nextjs.org/docs и локальная документация установленной версии в `node_modules/next/dist/docs/` (в первую очередь `app/guides/authentication.md`, `app/guides/authentication-with-cache-components.md`, `app/api-reference/file-conventions/proxy.md`).
+- NestJS (backend): https://docs.nestjs.com
+
+<!-- END:project-docs -->

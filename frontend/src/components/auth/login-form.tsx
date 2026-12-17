@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { initialAuthFormState, loginAction } from '@/lib/auth'
+import { resolvePostAuthRedirect } from '@/lib/auth/routes'
 
 export function LoginForm() {
 	const router = useRouter()
@@ -36,7 +37,10 @@ export function LoginForm() {
 				setPassword('')
 				setRemember(false)
 				setState(initialAuthFormState)
-				router.replace('/')
+				const nextPath = new URLSearchParams(window.location.search).get(
+					'next',
+				)
+				router.replace(resolvePostAuthRedirect(nextPath))
 				return
 			}
 			setState(result)
