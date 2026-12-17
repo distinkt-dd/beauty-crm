@@ -1,11 +1,12 @@
 'use client'
 
-import { ChevronDownIcon, MenuIcon, XIcon } from 'lucide-react'
-import Link from 'next/link'
-import { useState } from 'react'
+import { ChevronDownIcon, MenuIcon, XIcon } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
 
-import { Logo } from '@/components/landing/logo'
-import { Button } from '@/components/ui/button'
+import { Logo } from '@/components/landing/logo';
+import { ThemeToggle } from '@/components/landing/theme-toggle';
+import { Button } from '@/components/ui/button';
 import {
 	Sheet,
 	SheetClose,
@@ -14,7 +15,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 	SheetTrigger,
-} from '@/components/ui/sheet'
+} from '@/components/ui/sheet';
 
 const navigation = [
 	{ label: 'Возможности', href: '#features', hasDropdown: true },
@@ -57,99 +58,100 @@ export function LandingHeader() {
 					))}
 				</nav>
 
-				<div className='hidden items-center justify-end gap-6 lg:flex'>
+				<div className='flex items-center gap-2 lg:justify-end lg:gap-5'>
+					<ThemeToggle />
 					<Link
 						href='/login'
-						className={`rounded-lg py-2 text-[0.9375rem] font-medium text-foreground/80 transition-colors hover:text-foreground ${focusRing}`}
+						className={`hidden rounded-lg py-2 text-[0.9375rem] font-medium text-foreground/80 transition-colors hover:text-foreground lg:inline ${focusRing}`}
 					>
 						Войти
 					</Link>
 					<Link
 						href='/register'
-						className={`inline-flex h-11 items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-brand transition-colors hover:bg-primary-hover ${focusRing}`}
+						className={`hidden h-11 items-center justify-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-brand transition-colors hover:bg-primary-hover lg:inline-flex ${focusRing}`}
 					>
 						Попробовать
 					</Link>
-				</div>
 
-				<Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-					<SheetTrigger
-						render={
-							<Button
-								variant='ghost'
-								size='icon-lg'
-								aria-label='Открыть меню'
-								className='size-11 rounded-xl text-foreground hover:bg-muted lg:hidden'
-							/>
-						}
-					>
-						<MenuIcon className='size-6' />
-					</SheetTrigger>
-					<SheetContent
-						side='right'
-						showCloseButton={false}
-						className='gap-0 border-border bg-background p-0 data-[side=right]:w-[min(22rem,88vw)]'
-					>
-						<SheetHeader className='flex-row items-center justify-between border-b border-border px-5 py-4'>
-							<SheetTitle className='sr-only'>Меню навигации</SheetTitle>
-							<SheetDescription className='sr-only'>
-								Навигация по лендингу и вход в аккаунт.
-							</SheetDescription>
-							<Logo onClick={closeMobileMenu} />
-							<SheetClose
-								render={
-									<Button
-										variant='ghost'
-										size='icon-lg'
-										aria-label='Закрыть меню'
-										className='size-11 rounded-xl text-foreground hover:bg-muted'
-									/>
-								}
-							>
-								<XIcon className='size-5' />
-							</SheetClose>
-						</SheetHeader>
-
-						<nav
-							aria-label='Мобильная навигация'
-							className='flex flex-1 flex-col gap-1 overflow-y-auto px-4 py-5'
+					<Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+						<SheetTrigger
+							render={
+								<Button
+									variant='ghost'
+									size='icon-lg'
+									aria-label='Открыть меню'
+									className='size-11 rounded-xl text-foreground hover:bg-muted lg:hidden'
+								/>
+							}
 						>
-							{navigation.map(item => (
-								<a
-									key={item.href}
-									href={item.href}
-									onClick={closeMobileMenu}
-									className={`flex min-h-12 items-center justify-between rounded-xl px-4 text-base font-medium text-foreground transition-colors hover:bg-muted ${focusRing}`}
-								>
-									{item.label}
-									{item.hasDropdown && (
-										<ChevronDownIcon
-											aria-hidden='true'
-											className='size-4 text-muted-foreground'
+							<MenuIcon className='size-6' />
+						</SheetTrigger>
+						<SheetContent
+							side='right'
+							showCloseButton={false}
+							className='gap-0 border-border bg-background p-0 data-[side=right]:w-[min(22rem,88vw)]'
+						>
+							<SheetHeader className='flex-row items-center justify-between border-b border-border px-5 py-4'>
+								<SheetTitle className='sr-only'>Меню навигации</SheetTitle>
+								<SheetDescription className='sr-only'>
+									Навигация по лендингу и вход в аккаунт.
+								</SheetDescription>
+								<Logo onClick={closeMobileMenu} />
+								<SheetClose
+									render={
+										<Button
+											variant='ghost'
+											size='icon-lg'
+											aria-label='Закрыть меню'
+											className='size-11 rounded-xl text-foreground hover:bg-muted'
 										/>
-									)}
-								</a>
-							))}
-						</nav>
+									}
+								>
+									<XIcon className='size-5' />
+								</SheetClose>
+							</SheetHeader>
 
-						<div className='flex flex-col gap-3 border-t border-border p-5'>
-							<Link
-								href='/login'
-								onClick={closeMobileMenu}
-								className={`inline-flex h-11 w-full items-center justify-center rounded-full border border-border bg-card text-sm font-semibold text-foreground transition-colors hover:bg-muted ${focusRing}`}
+							<nav
+								aria-label='Мобильная навигация'
+								className='flex flex-1 flex-col gap-1 overflow-y-auto px-4 py-5'
 							>
-								Войти
-							</Link>
-							<Link
-								href='/register'
-								onClick={closeMobileMenu}
-								className={`inline-flex h-11 w-full items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground shadow-brand transition-colors hover:bg-primary-hover ${focusRing}`}
-							>
-								Попробовать
-							</Link>
-						</div>
-					</SheetContent>
-				</Sheet>
+								{navigation.map(item => (
+									<a
+										key={item.href}
+										href={item.href}
+										onClick={closeMobileMenu}
+										className={`flex min-h-12 items-center justify-between rounded-xl px-4 text-base font-medium text-foreground transition-colors hover:bg-muted ${focusRing}`}
+									>
+										{item.label}
+										{item.hasDropdown && (
+											<ChevronDownIcon
+												aria-hidden='true'
+												className='size-4 text-muted-foreground'
+											/>
+										)}
+									</a>
+								))}
+							</nav>
+
+							<div className='flex flex-col gap-3 border-t border-border p-5'>
+								<Link
+									href='/login'
+									onClick={closeMobileMenu}
+									className={`inline-flex h-11 w-full items-center justify-center rounded-full border border-border bg-card text-sm font-semibold text-foreground transition-colors hover:bg-muted ${focusRing}`}
+								>
+									Войти
+								</Link>
+								<Link
+									href='/register'
+									onClick={closeMobileMenu}
+									className={`inline-flex h-11 w-full items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground shadow-brand transition-colors hover:bg-primary-hover ${focusRing}`}
+								>
+									Попробовать
+								</Link>
+							</div>
+						</SheetContent>
+					</Sheet>
+				</div>
 			</div>
 		</header>
 	)
