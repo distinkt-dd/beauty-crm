@@ -1,10 +1,19 @@
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const PHONE_ALLOWED_CHARS = /^\+?[\d\s()-]+$/
-const PHONE_FORMAT = /^\+7\d{10}$/
+import type { ZodError, ZodType } from 'zod'
 
-export const EMAIL_MAX_LENGTH = 64
-export const PASSWORD_MIN_LENGTH = 8
-export const PASSWORD_MAX_LENGTH = 32
+import {
+	ApiValidationError,
+	createValidator,
+	isPlainObject,
+	type Validator,
+} from '@/lib/api'
+
+import type {
+	AuthFieldErrors,
+	AuthResponse,
+	AuthUser,
+} from './types'
+
+const PHONE_ALLOWED_CHARS = /^\+?[\d\s()-]+$/
 
 export function normalizeEmail(value: string): string {
 	return value.trim().toLowerCase()
@@ -26,61 +35,59 @@ export function normalizePhone(value: string): string {
 	return `+${digits}`
 }
 
-export function getEmailError(value: unknown): string | null {
-	if (typeof value !== 'string') {
-		return 'Email должен быть строкой!'
+export function getAuthFieldErrors(error: ZodError): AuthFieldErrors {
+	const fieldErrors: AuthFieldErrors = {}
+	for (const issue of error.issues) {
+		const field = issue.path[0]
+		if (
+			field === 'email' ||
+			field === 'phone' ||
+			field === 'password' ||
+			field === 'passwordConfirm'
+		) {
+			if (!fieldErrors[field]) {
+				fieldErrors[field] = issue.message
+			}
+		}
 	}
-
-	const email = normalizeEmail(value)
-	if (!email) {
-		return 'Email обязателен для заполнения!'
-	}
-	if (!EMAIL_PATTERN.test(email)) {
-		return 'Email должен быть валидным email адресом!'
-	}
-	if (email.length > EMAIL_MAX_LENGTH) {
-		return 'Email не может быть больше 64 символов!'
-	}
-
-	return null
+	return fieldErrors
 }
 
-export function getPhoneError(value: unknown): string | null {
-	if (typeof value !== 'string') {
-		return 'Телефон должен быть строкой!'
+export function parseBody<T>(schema: ZodType<T>, value: unknown): T {
+	const result = schema.safeParse(value)
+	if (!result.success) {
+		throw new ApiValidationError(
+			'body',
+			result.error.issues.map(issue => issue.message),
+		)
 	}
-
-	if (!PHONE_FORMAT.test(normalizePhone(value))) {
-		return 'Телефон должен быть валидным номером в формате +7XXXXXXXXXX!'
-	}
-
-	return null
+	return result.data
 }
 
-export function getPasswordError(value: unknown): string | null {
-	if (typeof value !== 'string') {
-		return 'Пароль должен быть строкой!'
-	}
-	if (value.length < PASSWORD_MIN_LENGTH) {
-		return 'Минимальная длина пароля - 8 символов!'
-	}
-	if (value.length > PASSWORD_MAX_LENGTH) {
-		return 'Максимальная длина пароля - 32 символа!'
+function isAuthUser(value: unknown): value is AuthUser {
+	if (!isPlainObject(value)) {
+		return false
 	}
 
-	return null
+	return (
+		typeof value.id === 'string' &&
+		value.id.length > 0 &&
+		typeof value.email === 'string' &&
+		typeof value.phone === 'string' &&
+		typeof value.createdAt === 'string' &&
+		!Number.isNaN(Date.parse(value.createdAt))
+	)
 }
 
-export function getPasswordConfirmError(
-	password: string,
-	confirm: unknown,
-): string | null {
-	if (typeof confirm !== 'string' || !confirm) {
-		return 'Подтвердите пароль!'
-	}
-	if (password !== confirm) {
-		return 'Пароли не совпадают!'
+export const validateAuthUser = createValidator(
+	isAuthUser,
+	'объект пользователя',
+)
+
+export const validateAuthResponse: Validator<AuthResponse> = value => {
+	if (!isPlainObject(value)) {
+		throw new ApiValidationError('response', ['ответ должен быть объектом'])
 	}
 
-	return null
+	return { user: validateAuthUser(value.user) }
 }

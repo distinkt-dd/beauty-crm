@@ -1,12 +1,13 @@
 'use client'
 
-import {
-	ApiError,
-	authApi,
-	type AuthUser,
-	type LoginPayload,
-	type RegisterPayload,
-} from '@/lib/api'
+import { ApiError } from '@/lib/api'
+
+import { authApi } from './client'
+import type {
+	AuthUser,
+	LoginPayload,
+	RegisterPayload,
+} from './types'
 
 let currentUser: AuthUser | null = null
 let refreshPromise: Promise<AuthUser> | null = null
