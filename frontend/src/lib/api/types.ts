@@ -36,6 +36,11 @@ export type ApiClient = {
 		body: TBody,
 		options?: BodyRequestOptions<TResponse, TBody>,
 	): Promise<TResponse>
+	postForm<TResponse = unknown>(
+		path: string,
+		formData: FormData,
+		options?: RequestOptions<TResponse>,
+	): Promise<TResponse>
 	put<TResponse = unknown, TBody = unknown>(
 		path: string,
 		body: TBody,

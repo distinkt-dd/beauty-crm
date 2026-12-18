@@ -8,6 +8,8 @@ import {
 import type { TUserProfile } from '../../common/types/profile.js';
 import { buildSalonSlug } from '../../common/utils/salon-slug.js';
 import { SalonRole } from '../../generated/prisma/client.js';
+import { MAX_SHOWCASE_PHOTOS } from '../uploads/uploads.constants.js';
+import { UploadsService } from '../uploads/uploads.service.js';
 import { JoinSalonDto } from './dto/join-salon.dto.js';
 import { SetupProfileDto } from './dto/setup-profile.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
@@ -15,7 +17,10 @@ import { ProfileRepository } from './repositories/profile.repository.js';
 
 @Injectable()
 export class ProfileService {
-  constructor(private readonly profileRepository: ProfileRepository) {}
+  constructor(
+    private readonly profileRepository: ProfileRepository,
+    private readonly uploadsService: UploadsService,
+  ) {}
 
   async getProfile(userId: string): Promise<TUserProfile> {
     const profile = await this.profileRepository.findProfileByUserId(userId);
@@ -95,6 +100,92 @@ export class ProfileService {
     }
 
     return profile;
+  }
+
+  async updateAvatar(
+    userId: string,
+    file: Express.Multer.File | undefined,
+  ): Promise<TUserProfile> {
+    const profile = await this.getProfile(userId);
+    const avatarUrl = await this.uploadsService.saveImage(file, 'avatars');
+
+    try {
+      const updatedProfile = await this.profileRepository.updateAvatar(
+        userId,
+        avatarUrl,
+      );
+      if (!updatedProfile) {
+        throw new NotFoundException('Профиль не найден!');
+      }
+      await this.uploadsService.deleteByUrl(profile.avatarUrl);
+      return updatedProfile;
+    } catch (error) {
+      await this.uploadsService.deleteByUrl(avatarUrl);
+      throw error;
+    }
+  }
+
+  async removeAvatar(userId: string): Promise<TUserProfile> {
+    const profile = await this.getProfile(userId);
+    if (!profile.avatarUrl) {
+      return profile;
+    }
+
+    const updatedProfile = await this.profileRepository.updateAvatar(
+      userId,
+      null,
+    );
+    if (!updatedProfile) {
+      throw new NotFoundException('Профиль не найден!');
+    }
+    await this.uploadsService.deleteByUrl(profile.avatarUrl);
+    return updatedProfile;
+  }
+
+  async addShowcasePhoto(
+    userId: string,
+    file: Express.Multer.File | undefined,
+  ): Promise<TUserProfile> {
+    await this.getProfile(userId);
+    const photosCount =
+      await this.profileRepository.countShowcasePhotos(userId);
+    if (photosCount >= MAX_SHOWCASE_PHOTOS) {
+      throw new ConflictException(
+        `Можно загрузить не более ${MAX_SHOWCASE_PHOTOS} фотографий для витрины!`,
+      );
+    }
+
+    const url = await this.uploadsService.saveImage(file, 'showcase');
+    try {
+      await this.profileRepository.createShowcasePhoto(userId, url);
+      return await this.getProfile(userId);
+    } catch (error) {
+      await this.uploadsService.deleteByUrl(url);
+      throw error;
+    }
+  }
+
+  async deleteShowcasePhoto(
+    userId: string,
+    photoId: string,
+  ): Promise<TUserProfile> {
+    const photo = await this.profileRepository.findShowcasePhoto(
+      userId,
+      photoId,
+    );
+    if (!photo) {
+      throw new NotFoundException('Фотография не найдена!');
+    }
+
+    const deleted = await this.profileRepository.deleteShowcasePhoto(
+      userId,
+      photoId,
+    );
+    if (!deleted) {
+      throw new NotFoundException('Фотография не найдена!');
+    }
+    await this.uploadsService.deleteByUrl(photo.url);
+    return this.getProfile(userId);
   }
 
   async requestJoinSalon(

@@ -28,6 +28,7 @@ type InternalRequestConfig<TResponse> = {
 	query?: unknown
 	validateQuery?: Validator<QueryParams>
 	body?: unknown
+	formData?: FormData
 	validateBody?: Validator<unknown>
 	validateResponse?: Validator<TResponse>
 	headers?: HeadersInit
@@ -183,15 +184,18 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
 		const search = buildQueryString(query)
 
 		const hasBody = BODY_METHODS.has(method)
-		if (!hasBody && requestConfig.body !== undefined) {
+		const isFormData = requestConfig.formData !== undefined
+		if (!hasBody && (requestConfig.body !== undefined || isFormData)) {
 			throw new ApiValidationError('body', [
 				`метод ${method} не поддерживает тело запроса`,
 			])
 		}
 
-		const body = hasBody
-			? serializeBody(requestConfig.body, requestConfig.validateBody)
-			: undefined
+		const body = !hasBody
+			? undefined
+			: isFormData
+				? requestConfig.formData
+				: serializeBody(requestConfig.body, requestConfig.validateBody)
 
 		const headers = new Headers(defaultHeaders)
 		if (requestConfig.headers) {
@@ -200,7 +204,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
 			})
 		}
 		headers.set('Accept', 'application/json')
-		if (hasBody) {
+		if (hasBody && !isFormData) {
 			headers.set('Content-Type', 'application/json')
 		}
 		if (UNSAFE_METHODS.has(method)) {
@@ -280,6 +284,23 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
 				query: options.query,
 				validateQuery: options.validateQuery,
 				validateBody: options.validateBody,
+				validateResponse: options.validateResponse,
+				headers: options.headers,
+				signal: options.signal,
+				credentials: options.credentials,
+			})
+		},
+		postForm<TResponse = unknown>(
+			path: string,
+			formData: FormData,
+			options: RequestOptions<TResponse> = {},
+		) {
+			return request<TResponse>({
+				method: 'POST',
+				path,
+				formData,
+				query: options.query,
+				validateQuery: options.validateQuery,
 				validateResponse: options.validateResponse,
 				headers: options.headers,
 				signal: options.signal,

@@ -21,6 +21,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
 	Field,
 	FieldDescription,
@@ -36,12 +37,18 @@ import {
 	type UserProfile,
 } from '@/lib/profile'
 
+type WaitingConfirmTarget =
+	| { kind: 'cancel-request' }
+	| { kind: 'decline-invitation'; invitationId: string; salonName: string }
+
 export function MasterWaiting({ profile }: { profile: UserProfile }) {
 	const router = useRouter()
 	const [salonId, setSalonId] = useState('')
 	const [salonIdError, setSalonIdError] = useState<string | undefined>()
 	const [errorMessage, setErrorMessage] = useState<string | null>(null)
 	const [pendingAction, setPendingAction] = useState<string | null>(null)
+	const [confirmTarget, setConfirmTarget] =
+		useState<WaitingConfirmTarget | null>(null)
 
 	const pendingRequest =
 		profile.joinRequest?.status === 'PENDING'
@@ -100,6 +107,7 @@ export function MasterWaiting({ profile }: { profile: UserProfile }) {
 			router.refresh()
 		} catch (error) {
 			setErrorMessage(getProfileErrorMessage(error))
+			throw error
 		} finally {
 			setPendingAction(null)
 		}
@@ -147,6 +155,7 @@ export function MasterWaiting({ profile }: { profile: UserProfile }) {
 			router.refresh()
 		} catch (error) {
 			setErrorMessage(getProfileErrorMessage(error))
+			throw error
 		} finally {
 			setPendingAction(null)
 		}
@@ -235,9 +244,11 @@ export function MasterWaiting({ profile }: { profile: UserProfile }) {
 										variant='outline'
 										disabled={Boolean(pendingAction)}
 										onClick={() => {
-											void handleDeclineInvitation(
-												invitation.id,
-											)
+											setConfirmTarget({
+												kind: 'decline-invitation',
+												invitationId: invitation.id,
+												salonName: invitation.salonName,
+											})
 										}}
 										className='rounded-lg'
 									>
@@ -295,7 +306,7 @@ export function MasterWaiting({ profile }: { profile: UserProfile }) {
 							variant='outline'
 							disabled={Boolean(pendingAction)}
 							onClick={() => {
-								void handleCancelRequest()
+								setConfirmTarget({ kind: 'cancel-request' })
 							}}
 							className='w-fit rounded-lg'
 						>
@@ -398,6 +409,46 @@ export function MasterWaiting({ profile }: { profile: UserProfile }) {
 					Обновить
 				</Button>
 			</div>
+
+			{confirmTarget && (
+				<ConfirmDialog
+					open
+					onOpenChange={open => {
+						if (!open) {
+							setConfirmTarget(null)
+						}
+					}}
+					title={
+						confirmTarget.kind === 'cancel-request'
+							? 'Отменить запрос на вступление?'
+							: 'Отклонить приглашение?'
+					}
+					description={
+						confirmTarget.kind === 'cancel-request'
+							? `Запрос в салон «${pendingRequest?.salonName ?? 'салон'}» будет отменён. Вы сможете отправить новый запрос позже.`
+							: `Приглашение салона «${confirmTarget.salonName}» будет отклонено. Владелец сможет отправить новое приглашение.`
+					}
+					confirmLabel={
+						confirmTarget.kind === 'cancel-request'
+							? 'Отменить запрос'
+							: 'Отклонить'
+					}
+					pendingLabel={
+						confirmTarget.kind === 'cancel-request'
+							? 'Отменяем...'
+							: 'Отклоняем...'
+					}
+					onConfirm={async () => {
+						if (confirmTarget.kind === 'cancel-request') {
+							await handleCancelRequest()
+						} else {
+							await handleDeclineInvitation(
+								confirmTarget.invitationId,
+							)
+						}
+					}}
+				/>
+			)}
 		</section>
 	)
 }

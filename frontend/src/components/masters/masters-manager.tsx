@@ -5,11 +5,12 @@ import {
 	MailPlusIcon,
 	PencilIcon,
 	ScissorsIcon,
+	SearchIcon,
 	Trash2Icon,
 	UserPlusIcon,
 	XIcon,
 } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { MasterEditDialog } from '@/components/masters/master-edit-dialog'
 import { Badge } from '@/components/ui/badge'
@@ -28,6 +29,14 @@ import {
 	FieldLabel,
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import {
+	Select,
+	SelectContent,
+	SelectGroup,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { toast } from '@/components/ui/toast'
 import {
@@ -44,6 +53,22 @@ type ConfirmTarget =
 	| { kind: 'reject-request'; request: SalonJoinRequest }
 	| { kind: 'cancel-invitation'; invitation: SalonInvitation }
 
+type MasterSort = 'newest' | 'oldest' | 'name'
+
+const MASTER_SORT_ITEMS: ReadonlyArray<{ value: MasterSort; label: string }> = [
+	{ value: 'newest', label: 'Сначала новые' },
+	{ value: 'oldest', label: 'Сначала старые' },
+	{ value: 'name', label: 'По имени' },
+]
+
+function formatJoinedDate(value: string): string {
+	return new Date(value).toLocaleDateString('ru-RU', {
+		day: 'numeric',
+		month: 'long',
+		year: 'numeric',
+	})
+}
+
 export function MastersManager() {
 	const [masters, setMasters] = useState<SalonMaster[]>([])
 	const [requests, setRequests] = useState<SalonJoinRequest[]>([])
@@ -57,6 +82,38 @@ export function MastersManager() {
 	const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(
 		null,
 	)
+	const [searchQuery, setSearchQuery] = useState('')
+	const [sortBy, setSortBy] = useState<MasterSort>('newest')
+
+	const visibleMasters = useMemo(() => {
+		const query = searchQuery.trim().toLowerCase()
+		const filtered = query
+			? masters.filter(master => {
+					const haystack = [
+						master.user.name ?? '',
+						master.user.email,
+						master.user.phone,
+					]
+						.join(' ')
+						.toLowerCase()
+					return haystack.includes(query)
+				})
+			: masters
+
+		return [...filtered].sort((a, b) => {
+			if (sortBy === 'name') {
+				return (a.user.name ?? a.user.email).localeCompare(
+					b.user.name ?? b.user.email,
+					'ru',
+					{ sensitivity: 'base' },
+				)
+			}
+
+			const timeA = Date.parse(a.createdAt)
+			const timeB = Date.parse(b.createdAt)
+			return sortBy === 'newest' ? timeB - timeA : timeA - timeB
+		})
+	}, [masters, searchQuery, sortBy])
 
 	useEffect(() => {
 		let cancelled = false
@@ -313,18 +370,83 @@ export function MastersManager() {
 
 			<Card>
 				<CardHeader>
-					<CardTitle className='flex items-center gap-2'>
-						<ScissorsIcon
-							aria-hidden='true'
-							className='size-4 text-primary'
-						/>
-						Мастера салона
-					</CardTitle>
-					<CardDescription>
-						Редактируйте данные мастеров или удаляйте их из салона.
-					</CardDescription>
+					<div className='flex flex-wrap items-start justify-between gap-3'>
+						<div className='flex flex-col gap-1.5'>
+							<CardTitle className='flex items-center gap-2'>
+								<ScissorsIcon
+									aria-hidden='true'
+									className='size-4 text-primary'
+								/>
+								Мастера салона
+							</CardTitle>
+							<CardDescription>
+								Редактируйте данные мастеров или удаляйте их из
+								салона.
+							</CardDescription>
+						</div>
+						{!loading && (
+							<Badge variant='secondary'>{masters.length}</Badge>
+						)}
+					</div>
 				</CardHeader>
-				<CardContent>
+				<CardContent className='flex flex-col gap-4'>
+					{!loading && masters.length > 0 && (
+						<div className='flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between'>
+							<div className='relative w-full sm:max-w-sm'>
+								<SearchIcon
+									aria-hidden='true'
+									className='pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground'
+								/>
+								<Input
+									id='masters-search'
+									name='masters-search'
+									type='search'
+									autoComplete='off'
+									placeholder='Поиск по имени, email или телефону'
+									aria-label='Поиск мастеров'
+									className='h-10 rounded-lg pr-3 pl-9 text-sm'
+									value={searchQuery}
+									onChange={event =>
+										setSearchQuery(event.target.value)
+									}
+								/>
+							</div>
+							<div className='flex items-center gap-2'>
+								<span className='text-xs text-muted-foreground'>
+									Сортировка:
+								</span>
+								<Select
+									items={MASTER_SORT_ITEMS}
+									value={sortBy}
+									onValueChange={value => {
+										if (value) {
+											setSortBy(value as MasterSort)
+										}
+									}}
+								>
+									<SelectTrigger
+										aria-label='Сортировка мастеров'
+										className='h-10 min-w-44 rounded-lg'
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectGroup>
+											{MASTER_SORT_ITEMS.map(item => (
+												<SelectItem
+													key={item.value}
+													value={item.value}
+												>
+													{item.label}
+												</SelectItem>
+											))}
+										</SelectGroup>
+									</SelectContent>
+								</Select>
+							</div>
+						</div>
+					)}
+
 					{loading ? (
 						<div className='flex items-center justify-center py-6'>
 							<Spinner className='size-4 text-muted-foreground' />
@@ -334,9 +456,29 @@ export function MastersManager() {
 							В салоне пока нет мастеров. Пригласите мастера или
 							подтвердите запрос на вступление.
 						</p>
+					) : visibleMasters.length === 0 ? (
+						<div className='flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-3 py-6 text-center'>
+							<p className='text-xs text-muted-foreground'>
+								Мастера по запросу «{searchQuery.trim()}» не
+								найдены.
+							</p>
+							<Button
+								type='button'
+								size='sm'
+								variant='outline'
+								onClick={() => setSearchQuery('')}
+								className='rounded-lg'
+							>
+								Сбросить поиск
+							</Button>
+						</div>
 					) : (
 						<div className='flex flex-col gap-2'>
-							{masters.map(master => (
+							<p className='text-xs text-muted-foreground'>
+								Показано: {visibleMasters.length} из{' '}
+								{masters.length}
+							</p>
+							{visibleMasters.map(master => (
 								<div
 									key={master.id}
 									className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-warm/60 p-3'
@@ -354,6 +496,10 @@ export function MastersManager() {
 											</p>
 											<p className='truncate text-xs text-muted-foreground'>
 												{master.user.email} · {master.user.phone}
+											</p>
+											<p className='text-xs text-muted-foreground'>
+												В салоне с{' '}
+												{formatJoinedDate(master.createdAt)}
 											</p>
 										</div>
 									</div>
