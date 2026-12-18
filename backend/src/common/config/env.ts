@@ -23,11 +23,11 @@ function getSeconds(name: string, fallback: number): number {
 }
 
 export function getAccessTokenTtlSeconds(): number {
-  return getSeconds('JWT_ACCESS_TTL_SECONDS', 15 * 60);
+  return getSeconds('JWT_ACCESS_TTL_SECONDS', 24 * 60 * 60);
 }
 
 export function getRefreshTokenTtlSeconds(): number {
-  return getSeconds('JWT_REFRESH_TTL_SECONDS', 30 * 24 * 60 * 60);
+  return getSeconds('JWT_REFRESH_TTL_SECONDS', 90 * 24 * 60 * 60);
 }
 
 export function isProduction(): boolean {
