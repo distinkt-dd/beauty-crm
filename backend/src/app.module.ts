@@ -8,6 +8,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { ModulesModule } from './modules/modules/modules.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { SalonsModule } from './modules/salons/salons.module.js';
+import { ServicesModule } from './modules/services/services.module.js';
 import { TokenModule } from './modules/token/token.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -18,6 +19,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ModulesModule,
     ProfileModule,
     SalonsModule,
+    ServicesModule,
     TokenModule,
   ],
   controllers: [AppController],
