@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useState, type FormEvent } from 'react'
 
 import { PasswordInput } from '@/components/auth/password-input'
@@ -13,7 +12,6 @@ import { initialAuthFormState, loginAction } from '@/lib/auth'
 import { resolvePostAuthRedirect } from '@/lib/auth/routes'
 
 export function LoginForm() {
-	const router = useRouter()
 	const [email, setEmail] = useState('')
 	const [password, setPassword] = useState('')
 	const [remember, setRemember] = useState(false)
@@ -40,7 +38,7 @@ export function LoginForm() {
 				const nextPath = new URLSearchParams(window.location.search).get(
 					'next',
 				)
-				router.replace(resolvePostAuthRedirect(nextPath))
+				window.location.replace(resolvePostAuthRedirect(nextPath))
 				return
 			}
 			setState(result)
