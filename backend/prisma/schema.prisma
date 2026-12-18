@@ -42,12 +42,14 @@ model User {
   phone    String @unique
   password String
 
-  name String?
-  role SalonRole?
+  name      String?
+  role      SalonRole?
+  avatarUrl String?   @map("avatar_url")
 
-  refreshTokens RefreshToken[]
-  memberships   SalonMembership[]
-  joinRequests  SalonJoinRequest[]
+  refreshTokens  RefreshToken[]
+  memberships    SalonMembership[]
+  joinRequests   SalonJoinRequest[]
+  showcasePhotos ShowcasePhoto[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -161,6 +163,21 @@ model SalonInvitation {
   @@index([salonId])
   @@index([email])
   @@map("salon_invitations")
+}
+
+model ShowcasePhoto {
+  id String @id @default(uuid())
+
+  userId String @map("user_id")
+  url    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("showcase_photos")
 }
 
 model RefreshToken {

@@ -19,6 +19,7 @@ import { useMemo, useState, type DragEvent } from 'react'
 import { focusRing } from '@/components/landing/shared/focus-ring'
 import { Underline } from '@/components/landing/shared/underline'
 import { Badge } from '@/components/ui/badge'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { toast } from '@/components/ui/toast'
 import { useBookings } from '@/lib/bookings'
@@ -54,6 +55,9 @@ export function ModulesWorkspace() {
 		null,
 	)
 	const [dragOverTarget, setDragOverTarget] = useState<DragTarget | null>(
+		null,
+	)
+	const [confirmModuleId, setConfirmModuleId] = useState<ModuleId | null>(
 		null,
 	)
 
@@ -210,6 +214,7 @@ export function ModulesWorkspace() {
 
 	const rootChildren = connectionsByParent.get('core') ?? []
 	const isDragging = draggedModuleId !== null
+	const confirmModule = confirmModuleId ? getModule(confirmModuleId) : null
 
 	function renderBranch(connection: ModuleConnection) {
 		const definition = getModule(connection.moduleId)
@@ -285,7 +290,7 @@ export function ModulesWorkspace() {
 							<button
 								type='button'
 								onClick={() => {
-									void disconnect(connection.moduleId)
+									setConfirmModuleId(connection.moduleId)
 								}}
 								aria-label={`Отключить модуль «${definition.title}»`}
 								title='Отключить модуль'
@@ -509,7 +514,9 @@ export function ModulesWorkspace() {
 												<button
 													type='button'
 													onClick={() => {
-														void disconnect(definition.id)
+														setConfirmModuleId(
+															definition.id,
+														)
 													}}
 													className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-semibold text-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive ${focusRing}`}
 												>
@@ -709,6 +716,28 @@ export function ModulesWorkspace() {
 					</div>
 				</div>
 			</div>
+
+			{confirmModule && (
+				<ConfirmDialog
+					open
+					onOpenChange={open => {
+						if (!open) {
+							setConfirmModuleId(null)
+						}
+					}}
+					title={`Отключить модуль «${confirmModule.title}»?`}
+					description={
+						confirmModule.id === 'booking'
+							? `Вкладка «Записи» будет скрыта из меню. Сохранённые записи (${bookings.length}) останутся в браузере.`
+							: 'Ветка модуля будет удалена из дерева. Накопленные данные модуля сохранятся.'
+					}
+					confirmLabel='Отключить модуль'
+					pendingLabel='Отключаем...'
+					onConfirm={async () => {
+						await disconnect(confirmModule.id)
+					}}
+				/>
+			)}
 		</section>
 	)
 }

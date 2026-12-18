@@ -41,16 +41,24 @@ export type ProfileInvitation = {
 	updatedAt: string
 }
 
+export type ProfileShowcasePhoto = {
+	id: string
+	url: string
+	createdAt: string
+}
+
 export type UserProfile = {
 	id: string
 	email: string
 	phone: string
 	name: string | null
 	role: ProfileRole | null
+	avatarUrl: string | null
 	isProfileCompleted: boolean
 	salon: ProfileSalon | null
 	joinRequest: ProfileJoinRequest | null
 	invitations: ProfileInvitation[]
+	showcasePhotos: ProfileShowcasePhoto[]
 	createdAt: string
 }
 

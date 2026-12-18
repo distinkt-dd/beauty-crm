@@ -34,6 +34,7 @@ import {
 } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { UserAvatar } from '@/components/ui/user-avatar'
 import { BookingsProvider } from '@/lib/bookings'
 import { ModulesProvider, useModules, type ModuleId } from '@/lib/modules'
 import type { ProfileRole } from '@/lib/profile'
@@ -70,17 +71,27 @@ const navigation: readonly NavigationItem[] = [
 	{ href: '/dashboard/analytics', label: 'Аналитика', icon: BarChart3Icon },
 ]
 
+export type DashboardUser = {
+	name: string | null
+	email: string
+	avatarUrl: string | null
+}
+
 export function DashboardShell({
 	children,
 	role,
+	user,
 }: {
 	children: ReactNode
 	role: ProfileRole | null
+	user: DashboardUser
 }) {
 	return (
 		<ModulesProvider>
 			<BookingsProvider>
-				<DashboardChrome role={role}>{children}</DashboardChrome>
+				<DashboardChrome role={role} user={user}>
+					{children}
+				</DashboardChrome>
 				<Toaster />
 			</BookingsProvider>
 		</ModulesProvider>
@@ -90,9 +101,11 @@ export function DashboardShell({
 function DashboardChrome({
 	children,
 	role,
+	user,
 }: {
 	children: ReactNode
 	role: ProfileRole | null
+	user: DashboardUser
 }) {
 	const pathname = usePathname()
 	const { catalog, isConnected, connectedCount } = useModules()
@@ -190,7 +203,25 @@ function DashboardChrome({
 								Личный кабинет
 							</span>
 						</div>
-						<ThemeToggle />
+						<div className='flex items-center gap-3'>
+							<div className='flex min-w-0 items-center gap-2.5'>
+								<UserAvatar
+									name={user.name}
+									email={user.email}
+									avatarUrl={user.avatarUrl}
+									className='size-9'
+								/>
+								<div className='hidden min-w-0 flex-col leading-tight sm:flex'>
+									<span className='max-w-40 truncate text-sm font-medium text-foreground'>
+										{user.name ?? user.email}
+									</span>
+									<span className='max-w-40 truncate text-xs text-muted-foreground'>
+										{user.email}
+									</span>
+								</div>
+							</div>
+							<ThemeToggle />
+						</div>
 					</header>
 					<div className='flex flex-1 flex-col gap-6 p-4 sm:p-6 lg:p-8'>
 						{children}

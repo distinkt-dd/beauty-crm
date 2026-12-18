@@ -18,6 +18,12 @@ import {
 	validateProfile,
 } from './validation'
 
+function createImageFormData(file: File): FormData {
+	const formData = new FormData()
+	formData.append('file', file)
+	return formData
+}
+
 export function createProfileApi(client: ApiClient = api) {
 	return {
 		get() {
@@ -43,6 +49,31 @@ export function createProfileApi(client: ApiClient = api) {
 					validateBody: parseUpdateProfileBody,
 					validateResponse: validateProfile,
 				},
+			)
+		},
+		uploadAvatar(file: File) {
+			return client.postForm<UserProfile>(
+				'/profile/avatar',
+				createImageFormData(file),
+				{ validateResponse: validateProfile },
+			)
+		},
+		deleteAvatar() {
+			return client.delete<UserProfile>('/profile/avatar', {
+				validateResponse: validateProfile,
+			})
+		},
+		addShowcasePhoto(file: File) {
+			return client.postForm<UserProfile>(
+				'/profile/showcase',
+				createImageFormData(file),
+				{ validateResponse: validateProfile },
+			)
+		},
+		deleteShowcasePhoto(photoId: string) {
+			return client.delete<UserProfile>(
+				`/profile/showcase/${encodeURIComponent(photoId)}`,
+				{ validateResponse: validateProfile },
 			)
 		},
 		requestJoinSalon(payload: JoinSalonPayload) {

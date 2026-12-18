@@ -32,6 +32,15 @@ async function DashboardLayoutContent({
 	const profile = await requireCompletedProfile('/dashboard')
 
 	return (
-		<DashboardShell role={profile.role}>{children}</DashboardShell>
+		<DashboardShell
+			role={profile.role}
+			user={{
+				name: profile.name,
+				email: profile.email,
+				avatarUrl: profile.avatarUrl,
+			}}
+		>
+			{children}
+		</DashboardShell>
 	)
 }

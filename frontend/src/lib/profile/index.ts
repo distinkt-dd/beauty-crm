@@ -4,6 +4,14 @@ export {
 	profileApi,
 } from './client'
 export {
+	ACCEPTED_IMAGE_ACCEPT,
+	ACCEPTED_IMAGE_MIME_TYPES,
+	MEDIA_MAX_FILE_SIZE_BYTES,
+	SHOWCASE_MAX_PHOTOS,
+	resolveMediaUrl,
+	validateImageFile,
+} from './media'
+export {
 	joinSalonSchema,
 	masterJoinModeSchema,
 	profileRoleSchema,
@@ -22,6 +30,7 @@ export type {
 	ProfileJoinRequest,
 	ProfileRole,
 	ProfileSalon,
+	ProfileShowcasePhoto,
 	SetupProfilePayload,
 	UpdateProfilePayload,
 	UserProfile,

@@ -7,12 +7,16 @@ import {
   Patch,
   Post,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import type { TUserProfile } from '../../common/types/profile.js';
 import type { TUserPublic } from '../../common/types/user.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { IMAGE_UPLOAD_OPTIONS } from '../uploads/image-upload.options.js';
 import { JoinSalonDto } from './dto/join-salon.dto.js';
 import { SetupProfileDto } from './dto/setup-profile.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
@@ -46,6 +50,41 @@ export class ProfileController {
     @Body() dto: UpdateProfileDto,
   ): Promise<TUserProfile> {
     return this.profileService.updateProfile(req.user.id, dto);
+  }
+
+  @Post('avatar')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_OPTIONS))
+  updateAvatar(
+    @Req() req: AuthenticatedRequest,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ): Promise<TUserProfile> {
+    return this.profileService.updateAvatar(req.user.id, file);
+  }
+
+  @Delete('avatar')
+  @UseGuards(JwtAuthGuard)
+  removeAvatar(@Req() req: AuthenticatedRequest): Promise<TUserProfile> {
+    return this.profileService.removeAvatar(req.user.id);
+  }
+
+  @Post('showcase')
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_OPTIONS))
+  addShowcasePhoto(
+    @Req() req: AuthenticatedRequest,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ): Promise<TUserProfile> {
+    return this.profileService.addShowcasePhoto(req.user.id, file);
+  }
+
+  @Delete('showcase/:photoId')
+  @UseGuards(JwtAuthGuard)
+  deleteShowcasePhoto(
+    @Req() req: AuthenticatedRequest,
+    @Param('photoId') photoId: string,
+  ): Promise<TUserProfile> {
+    return this.profileService.deleteShowcasePhoto(req.user.id, photoId);
   }
 
   @Post('join-request')

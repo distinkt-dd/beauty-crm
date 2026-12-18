@@ -61,16 +61,24 @@ const profileInvitationSchema = z.object({
 	updatedAt: timestampSchema,
 })
 
+const profileShowcasePhotoSchema = z.object({
+	id: z.string().min(1),
+	url: z.string().min(1),
+	createdAt: timestampSchema,
+})
+
 const userProfileSchema = z.object({
 	id: z.string().min(1),
 	email: z.string().min(1),
 	phone: z.string().min(1),
 	name: z.string().nullable(),
 	role: profileRoleSchema.nullable(),
+	avatarUrl: z.string().min(1).nullable(),
 	isProfileCompleted: z.boolean(),
 	salon: profileSalonSchema.nullable(),
 	joinRequest: profileJoinRequestSchema.nullable(),
 	invitations: z.array(profileInvitationSchema),
+	showcasePhotos: z.array(profileShowcasePhotoSchema),
 	createdAt: timestampSchema,
 })
 

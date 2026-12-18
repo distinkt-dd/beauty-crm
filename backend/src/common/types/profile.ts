@@ -30,15 +30,23 @@ export type TProfileInvitation = {
   updatedAt: Date;
 };
 
+export type TProfileShowcasePhoto = {
+  id: string;
+  url: string;
+  createdAt: Date;
+};
+
 export type TUserProfile = {
   id: string;
   email: string;
   phone: string;
   name: string | null;
   role: SalonRole | null;
+  avatarUrl: string | null;
   isProfileCompleted: boolean;
   salon: TProfileSalon | null;
   joinRequest: TProfileJoinRequest | null;
   invitations: TProfileInvitation[];
+  showcasePhotos: TProfileShowcasePhoto[];
   createdAt: Date;
 };

@@ -25,6 +25,7 @@ const PROFILE_SELECT = {
   phone: true,
   name: true,
   role: true,
+  avatarUrl: true,
   createdAt: true,
   memberships: {
     select: {
@@ -39,6 +40,14 @@ const PROFILE_SELECT = {
     },
     orderBy: { createdAt: 'asc' },
     take: 1,
+  },
+  showcasePhotos: {
+    select: {
+      id: true,
+      url: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: 'asc' },
   },
 } as const satisfies Prisma.UserSelect;
 
@@ -123,12 +132,18 @@ export class ProfileRepository {
       phone: user.phone,
       name: user.name,
       role: user.role,
+      avatarUrl: user.avatarUrl,
       isProfileCompleted: Boolean(user.name && user.role),
       salon,
       joinRequest: this.toJoinRequest(joinRequest),
       invitations: invitations.map((invitation) =>
         this.toInvitation(invitation),
       ),
+      showcasePhotos: user.showcasePhotos.map((photo) => ({
+        id: photo.id,
+        url: photo.url,
+        createdAt: photo.createdAt,
+      })),
       createdAt: user.createdAt,
     };
   }
@@ -331,5 +346,52 @@ export class ProfileRepository {
     });
 
     return this.findProfileByUserId(userId);
+  }
+
+  async updateAvatar(
+    userId: string,
+    avatarUrl: string | null,
+  ): Promise<TUserProfile | null> {
+    await this.prismaService.user.update({
+      where: { id: userId },
+      data: { avatarUrl },
+      select: { id: true },
+    });
+
+    return this.findProfileByUserId(userId);
+  }
+
+  async countShowcasePhotos(userId: string): Promise<number> {
+    return this.prismaService.showcasePhoto.count({
+      where: { userId },
+    });
+  }
+
+  async createShowcasePhoto(userId: string, url: string): Promise<void> {
+    await this.prismaService.showcasePhoto.create({
+      data: { userId, url },
+      select: { id: true },
+    });
+  }
+
+  async findShowcasePhoto(
+    userId: string,
+    photoId: string,
+  ): Promise<{ id: string; url: string } | null> {
+    return this.prismaService.showcasePhoto.findFirst({
+      where: { id: photoId, userId },
+      select: { id: true, url: true },
+    });
+  }
+
+  async deleteShowcasePhoto(
+    userId: string,
+    photoId: string,
+  ): Promise<boolean> {
+    const deleted = await this.prismaService.showcasePhoto.deleteMany({
+      where: { id: photoId, userId },
+    });
+
+    return deleted.count === 1;
   }
 }

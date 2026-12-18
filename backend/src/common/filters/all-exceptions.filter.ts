@@ -20,6 +20,7 @@ const HTTP_ERROR_NAMES: Record<number, string> = {
   [HttpStatus.METHOD_NOT_ALLOWED]: 'Method Not Allowed',
   [HttpStatus.CONFLICT]: 'Conflict',
   [HttpStatus.UNPROCESSABLE_ENTITY]: 'Unprocessable Entity',
+  [HttpStatus.PAYLOAD_TOO_LARGE]: 'Payload Too Large',
   [HttpStatus.TOO_MANY_REQUESTS]: 'Too Many Requests',
   [HttpStatus.INTERNAL_SERVER_ERROR]: 'Internal Server Error',
 };
@@ -82,6 +83,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
   private fromHttpException(exception: HttpException): TErrorResponse {
     const statusCode = exception.getStatus();
+    if (statusCode === HttpStatus.PAYLOAD_TOO_LARGE) {
+      return this.createResponse(
+        statusCode,
+        'Размер файла не должен превышать 7 МБ!',
+      );
+    }
     const exceptionResponse = exception.getResponse();
 
     if (typeof exceptionResponse === 'string') {

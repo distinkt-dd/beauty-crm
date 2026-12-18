@@ -4,3 +4,5 @@ node_modules/
 dist/
 coverage/
 src/generated/prisma/
+uploads/
+backend/uploads/
