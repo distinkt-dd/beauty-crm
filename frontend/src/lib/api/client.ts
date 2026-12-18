@@ -165,6 +165,29 @@ async function readSuccessResponse(response: Response): Promise<unknown> {
 	}
 }
 
+const AUTH_REFRESH_EXCLUDED_PATHS = new Set([
+	'/auth/login',
+	'/auth/register',
+	'/auth/refresh',
+	'/auth/logout',
+])
+
+type RefreshOutcome = 'refreshed' | 'unauthorized' | 'failed'
+
+function redirectOnSessionExpired(): void {
+	if (typeof window === 'undefined') {
+		return
+	}
+	const { pathname, search } = window.location
+	if (pathname === '/login' || pathname === '/register') {
+		return
+	}
+	const next = `${pathname}${search}`
+	window.location.replace(
+		`/api/auth/session-expired?next=${encodeURIComponent(next)}`,
+	)
+}
+
 export function createApiClient(config: ApiClientConfig = {}): ApiClient {
 	const baseUrl = normalizeBaseUrl(
 		config.baseUrl ?? process.env.NEXT_PUBLIC_API_URL ?? DEFAULT_BASE_URL,
@@ -174,6 +197,65 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
 	const fetchImpl: typeof fetch =
 		config.fetch ??
 		((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init))
+
+	let refreshPromise: Promise<RefreshOutcome> | null = null
+
+	async function send(
+		url: string,
+		init: RequestInit,
+	): Promise<Response> {
+		try {
+			return await fetchImpl(url, init)
+		} catch (error) {
+			if (isAbortError(error)) {
+				throw error
+			}
+			throw new ApiError({
+				kind: 'network',
+				messages: ['Не удалось выполнить запрос к серверу'],
+				cause: error,
+			})
+		}
+	}
+
+	async function performRefresh(): Promise<RefreshOutcome> {
+		if (!refreshPromise) {
+			refreshPromise = (async (): Promise<RefreshOutcome> => {
+				try {
+					const response = await fetchImpl(`${baseUrl}/auth/refresh`, {
+						method: 'POST',
+						headers: {
+							Accept: 'application/json',
+							'Content-Type': 'application/json',
+							'X-CSRF-Protection': '1',
+						},
+						body: '{}',
+						credentials: defaultCredentials,
+					})
+					if (response.status === 401) {
+						return 'unauthorized'
+					}
+					return response.ok ? 'refreshed' : 'failed'
+				} catch {
+					return 'failed'
+				} finally {
+					refreshPromise = null
+				}
+			})()
+		}
+
+		return refreshPromise
+	}
+
+	function shouldAttemptRefresh(
+		path: string,
+		credentials: RequestCredentials,
+	): boolean {
+		if (typeof window === 'undefined' || credentials === 'omit') {
+			return false
+		}
+		return !AUTH_REFRESH_EXCLUDED_PATHS.has(path)
+	}
 
 	async function request<TResponse>(
 		requestConfig: InternalRequestConfig<TResponse>,
@@ -211,28 +293,30 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
 			headers.set('X-CSRF-Protection', '1')
 		}
 
+		const credentials = requestConfig.credentials ?? defaultCredentials
 		const init: RequestInit = {
 			method,
 			headers,
-			credentials: requestConfig.credentials ?? defaultCredentials,
+			credentials,
 			signal: requestConfig.signal,
 		}
 		if (body !== undefined) {
 			init.body = body
 		}
 
-		let response: Response
-		try {
-			response = await fetchImpl(`${baseUrl}${path}${search}`, init)
-		} catch (error) {
-			if (isAbortError(error)) {
-				throw error
+		const requestUrl = `${baseUrl}${path}${search}`
+		let response = await send(requestUrl, init)
+
+		if (response.status === 401 && shouldAttemptRefresh(path, credentials)) {
+			const outcome = await performRefresh()
+			if (outcome === 'refreshed') {
+				response = await send(requestUrl, init)
+				if (response.status === 401) {
+					redirectOnSessionExpired()
+				}
+			} else if (outcome === 'unauthorized') {
+				redirectOnSessionExpired()
 			}
-			throw new ApiError({
-				kind: 'network',
-				messages: ['Не удалось выполнить запрос к серверу'],
-				cause: error,
-			})
 		}
 
 		if (!response.ok) {

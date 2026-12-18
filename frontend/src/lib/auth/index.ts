@@ -6,6 +6,7 @@ export {
 export { authApi, createAuthApi } from './client'
 export {
 	ACCESS_TOKEN_COOKIE,
+	REFRESH_TOKEN_COOKIE,
 	AUTH_ROUTES,
 	DEFAULT_AUTH_REDIRECT,
 	PROTECTED_ROUTES,

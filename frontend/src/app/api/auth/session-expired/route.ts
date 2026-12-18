@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 import {
 	ACCESS_TOKEN_COOKIE,
+	REFRESH_TOKEN_COOKIE,
 	buildLoginPath,
 	resolvePostAuthRedirect,
 } from '@/lib/auth/routes'
@@ -13,6 +14,8 @@ export function GET(request: NextRequest) {
 	const response = NextResponse.redirect(
 		new URL(buildLoginPath(nextPath), request.url),
 	)
-	response.cookies.delete({ name: ACCESS_TOKEN_COOKIE, path: '/' })
+	response.cookies.delete({ name: REFRESH_TOKEN_COOKIE, path: '/auth' })
+	response.cookies.set(ACCESS_TOKEN_COOKIE, '', { path: '/', maxAge: 0 })
+	response.cookies.set(REFRESH_TOKEN_COOKIE, '', { path: '/', maxAge: 0 })
 	return response
 }

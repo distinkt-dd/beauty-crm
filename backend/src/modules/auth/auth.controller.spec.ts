@@ -92,7 +92,7 @@ describe('AuthController', () => {
       expect.objectContaining({
         httpOnly: true,
         sameSite: 'strict',
-        path: '/auth',
+        path: '/',
         maxAge: expect.any(Number),
       }),
     );
@@ -127,7 +127,7 @@ describe('AuthController', () => {
     expect(response.cookie).toHaveBeenCalledWith(
       'refresh_token',
       'new-refresh-token',
-      expect.objectContaining({ httpOnly: true, path: '/auth' }),
+      expect.objectContaining({ httpOnly: true, path: '/' }),
     );
   });
 
@@ -168,7 +168,7 @@ describe('AuthController', () => {
     );
     expect(response.clearCookie).toHaveBeenCalledWith(
       'refresh_token',
-      expect.objectContaining({ httpOnly: true, path: '/auth' }),
+      expect.objectContaining({ httpOnly: true, path: '/' }),
     );
   });
 });

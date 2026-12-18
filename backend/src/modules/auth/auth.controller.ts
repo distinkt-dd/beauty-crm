@@ -23,7 +23,8 @@ import { readCookie } from './strategies/jwt.strategy.js';
 
 const ACCESS_COOKIE = 'access_token';
 const REFRESH_COOKIE = 'refresh_token';
-const REFRESH_COOKIE_PATH = '/auth';
+const REFRESH_COOKIE_PATH = '/';
+const LEGACY_REFRESH_COOKIE_PATH = '/auth';
 
 function baseCookieOptions(): CookieOptions {
   return {
@@ -81,6 +82,10 @@ export class AuthController {
       ...baseCookieOptions(),
       path: REFRESH_COOKIE_PATH,
     });
+    res.clearCookie(REFRESH_COOKIE, {
+      ...baseCookieOptions(),
+      path: LEGACY_REFRESH_COOKIE_PATH,
+    });
   }
 
   @Get('me')
@@ -90,6 +95,10 @@ export class AuthController {
   }
 
   private setAuthCookies(res: Response, tokens: TTokenPair): void {
+    res.clearCookie(REFRESH_COOKIE, {
+      ...baseCookieOptions(),
+      path: LEGACY_REFRESH_COOKIE_PATH,
+    });
     res.cookie(ACCESS_COOKIE, tokens.accessToken, {
       ...baseCookieOptions(),
       path: '/',
