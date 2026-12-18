@@ -35,7 +35,6 @@ import {
 import { Toaster } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { UserAvatar } from '@/components/ui/user-avatar'
-import { BookingsProvider } from '@/lib/bookings'
 import { ModulesProvider, useModules, type ModuleId } from '@/lib/modules'
 import type { ProfileRole } from '@/lib/profile'
 
@@ -93,12 +92,10 @@ export function DashboardShell({
 }) {
 	return (
 		<ModulesProvider>
-			<BookingsProvider>
-				<DashboardChrome role={role} user={user}>
-					{children}
-				</DashboardChrome>
-				<Toaster />
-			</BookingsProvider>
+			<DashboardChrome role={role} user={user}>
+				{children}
+			</DashboardChrome>
+			<Toaster />
 		</ModulesProvider>
 	)
 }
