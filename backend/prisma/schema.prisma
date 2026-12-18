@@ -65,6 +65,7 @@ model Salon {
 
   memberships  SalonMembership[]
   modules      SalonModule[]
+  services     Service[]
   joinRequests SalonJoinRequest[]
   invitations  SalonInvitation[]
 
@@ -72,6 +73,39 @@ model Salon {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("salons")
+}
+
+model Service {
+  id String @id @default(uuid())
+
+  salonId     String  @map("salon_id")
+  name        String
+  description String?
+  price       Int
+
+  salon  Salon          @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  photos ServicePhoto[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([salonId])
+  @@map("services")
+}
+
+model ServicePhoto {
+  id String @id @default(uuid())
+
+  serviceId String @map("service_id")
+  url       String
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([serviceId])
+  @@map("service_photos")
 }
 
 model SalonMembership {

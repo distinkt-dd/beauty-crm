@@ -67,7 +67,12 @@ const navigation: readonly NavigationItem[] = [
 		moduleId: 'booking',
 	},
 	{ href: '/dashboard/clients', label: 'Клиенты', icon: UsersIcon },
-	{ href: '/dashboard/services', label: 'Услуги', icon: ScissorsIcon },
+	{
+		href: '/dashboard/services',
+		label: 'Услуги',
+		icon: ScissorsIcon,
+		ownerOnly: true,
+	},
 	{ href: '/dashboard/analytics', label: 'Аналитика', icon: BarChart3Icon },
 ]
 

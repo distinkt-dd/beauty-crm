@@ -115,8 +115,7 @@ export function ProfileSettings({ profile }: { profile: UserProfile }) {
 		setIsLogoutPending(true)
 		try {
 			await authSession.logout()
-			router.replace('/login')
-			router.refresh()
+			window.location.replace('/login')
 		} catch {
 			setIsLogoutPending(false)
 			toast.add({
