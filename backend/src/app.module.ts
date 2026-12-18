@@ -4,6 +4,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { CsrfGuard } from './common/guards/csrf.guard.js';
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BookingsModule } from './modules/bookings/bookings.module.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
@@ -17,6 +18,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 @Module({
   imports: [
     PrismaModule,
+    AnalyticsModule,
     AuthModule,
     BookingsModule,
     ClientsModule,
