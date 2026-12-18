@@ -5,6 +5,7 @@ import { AppService } from './app.service.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { CsrfGuard } from './common/guards/csrf.guard.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { BookingsModule } from './modules/bookings/bookings.module.js';
 import { ModulesModule } from './modules/modules/modules.module.js';
 import { ProfileModule } from './modules/profile/profile.module.js';
 import { SalonsModule } from './modules/salons/salons.module.js';
@@ -16,6 +17,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
   imports: [
     PrismaModule,
     AuthModule,
+    BookingsModule,
     ModulesModule,
     ProfileModule,
     SalonsModule,

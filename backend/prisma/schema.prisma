@@ -35,6 +35,14 @@ enum InvitationStatus {
   DECLINED
 }
 
+enum BookingStatus {
+  CREATED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
 model User {
   id String @id @default(uuid())
 
@@ -63,11 +71,17 @@ model Salon {
   name String
   slug String @unique
 
-  memberships  SalonMembership[]
-  modules      SalonModule[]
-  services     Service[]
-  joinRequests SalonJoinRequest[]
-  invitations  SalonInvitation[]
+  minBookingWindowsPerMonth Int @default(0) @map("min_booking_windows_per_month")
+  maxBookingWindowsPerMonth Int @default(30) @map("max_booking_windows_per_month")
+  bookingStepMinutes         Int @default(30) @map("booking_step_minutes")
+
+  memberships    SalonMembership[]
+  modules        SalonModule[]
+  services       Service[]
+  joinRequests   SalonJoinRequest[]
+  invitations    SalonInvitation[]
+  bookings       Booking[]
+  bookingWindows BookingWindow[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -83,8 +97,9 @@ model Service {
   description String?
   price       Int
 
-  salon  Salon          @relation(fields: [salonId], references: [id], onDelete: Cascade)
-  photos ServicePhoto[]
+  salon    Salon          @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  photos   ServicePhoto[]
+  bookings Booking[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -115,8 +130,13 @@ model SalonMembership {
   userId  String @map("user_id")
   role    SalonRole
 
-  salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  minBookingWindowsPerMonth Int? @map("min_booking_windows_per_month")
+  maxBookingWindowsPerMonth Int? @map("max_booking_windows_per_month")
+
+  salon          Salon           @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings       Booking[]
+  bookingWindows BookingWindow[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -212,6 +232,56 @@ model ShowcasePhoto {
 
   @@index([userId])
   @@map("showcase_photos")
+}
+
+model Booking {
+  id String @id @default(uuid())
+
+  salonId       String  @map("salon_id")
+  clientName    String  @map("client_name")
+  clientPhone   String  @map("client_phone")
+  clientEmail   String? @map("client_email")
+  serviceId     String? @map("service_id")
+  serviceName   String  @map("service_name")
+  servicePrice  Int     @map("service_price")
+  masterId      String? @map("master_membership_id")
+  masterName    String  @map("master_name")
+  date          String
+  startTime     String  @map("start_time")
+  wishes        String?
+  status        BookingStatus @default(CREATED)
+
+  salon   Salon            @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  service Service?         @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  master  SalonMembership? @relation(fields: [masterId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([salonId, date])
+  @@index([masterId, date])
+  @@map("bookings")
+}
+
+model BookingWindow {
+  id String @id @default(uuid())
+
+  salonId   String @map("salon_id")
+  masterId  String @map("master_membership_id")
+  date      String
+  startTime String @map("start_time")
+  endTime   String @map("end_time")
+
+  salon  Salon           @relation(fields: [salonId], references: [id], onDelete: Cascade)
+  master SalonMembership @relation(fields: [masterId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([masterId, date, startTime])
+  @@index([salonId, date])
+  @@index([masterId, date])
+  @@map("booking_windows")
 }
 
 model RefreshToken {

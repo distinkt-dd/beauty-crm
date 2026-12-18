@@ -22,7 +22,6 @@ import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { toast } from '@/components/ui/toast'
-import { useBookings } from '@/lib/bookings'
 import {
 	getModuleHref,
 	getModuleIcon,
@@ -50,7 +49,6 @@ export function ModulesWorkspace() {
 		connectModule,
 		disconnectModule,
 	} = useModules()
-	const { bookings, hydrated: bookingsHydrated } = useBookings()
 	const [draggedModuleId, setDraggedModuleId] = useState<ModuleId | null>(
 		null,
 	)
@@ -71,7 +69,7 @@ export function ModulesWorkspace() {
 		return map
 	}, [connections])
 
-	if (!hydrated || !bookingsHydrated) {
+	if (!hydrated) {
 		return (
 			<div className='flex flex-1 items-center justify-center py-20'>
 				<Spinner className='size-5 text-muted-foreground' />
@@ -180,7 +178,7 @@ export function ModulesWorkspace() {
 			await disconnectModule(moduleId)
 			const description =
 				moduleId === 'booking'
-					? `Вкладка «Записи» скрыта из меню. Сохранено записей: ${bookings.length} — данные не удалены.`
+					? 'Вкладка «Записи» скрыта из меню. Записи и окна мастеров сохранены на сервере.'
 					: 'Ветка удалена из дерева. Данные модуля сохранены.'
 
 			toast.add({
@@ -493,10 +491,10 @@ export function ModulesWorkspace() {
 									{definition.id === 'booking' && (
 										<p className='mt-3 rounded-xl bg-card/80 px-3 py-2 text-[0.6875rem] leading-relaxed text-muted-foreground ring-1 ring-border/70'>
 											{connected
-												? `Вкладка «Записи» добавлена в меню. Сохранено записей: ${bookings.length}.`
+												? 'Вкладка «Записи» добавлена в меню. Записи и окна мастеров доступны в разделе «Записи».'
 												: inDevelopment
-													? `Модуль «Запись» ещё в разработке. Вкладка «Записи» скрыта, сохранено записей: ${bookings.length}.`
-													: `Вкладка «Записи» скрыта, но данные сохранены: ${bookings.length} записей.`}
+													? 'Модуль «Запись» ещё в разработке. Вкладка «Записи» скрыта, данные сохранены на сервере.'
+													: 'Вкладка «Записи» скрыта, но записи и окна мастеров сохранены на сервере.'}
 										</p>
 									)}
 
@@ -728,7 +726,7 @@ export function ModulesWorkspace() {
 					title={`Отключить модуль «${confirmModule.title}»?`}
 					description={
 						confirmModule.id === 'booking'
-							? `Вкладка «Записи» будет скрыта из меню. Сохранённые записи (${bookings.length}) останутся в браузере.`
+							? 'Вкладка «Записи» будет скрыта из меню. Записи и окна мастеров останутся сохранёнными на сервере.'
 							: 'Ветка модуля будет удалена из дерева. Накопленные данные модуля сохранятся.'
 					}
 					confirmLabel='Отключить модуль'

@@ -25,7 +25,8 @@ export default function BookingsPage() {
 }
 
 async function BookingsContent() {
-	await requireCompletedProfile('/dashboard/bookings')
+	const profile = await requireCompletedProfile('/dashboard/bookings')
+	const role = profile.role === 'OWNER' ? 'OWNER' : 'MASTER'
 
-	return <BookingsPanel />
+	return <BookingsPanel role={role} />
 }

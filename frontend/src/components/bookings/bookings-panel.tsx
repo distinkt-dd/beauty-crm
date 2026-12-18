@@ -2,93 +2,31 @@
 
 import {
 	BlocksIcon,
+	CalendarClockIcon,
 	CalendarDaysIcon,
-	CheckCircle2Icon,
-	Clock3Icon,
-	DatabaseIcon,
-	PlusIcon,
 	SparklesIcon,
 	UnplugIcon,
 } from 'lucide-react'
 import Link from 'next/link'
 
+import { BookingsJournal } from '@/components/bookings/bookings-journal'
+import { BookingWindowsPanel } from '@/components/bookings/booking-windows-panel'
 import { focusRing } from '@/components/landing/shared/focus-ring'
 import { Underline } from '@/components/landing/shared/underline'
-import { Badge } from '@/components/ui/badge'
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
 import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from '@/components/ui/table'
-import { toast } from '@/components/ui/toast'
-import { useBookings, type BookingStatus } from '@/lib/bookings'
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+} from '@/components/ui/tabs'
 import { useModules } from '@/lib/modules'
-import { cn } from '@/lib/utils'
+import type { ProfileRole } from '@/lib/profile'
 
-const statusMeta: Record<
-	BookingStatus,
-	{ label: string; className: string }
-> = {
-	created: {
-		label: 'Ожидает',
-		className: 'border-border bg-card text-foreground',
-	},
-	confirmed: {
-		label: 'Подтверждена',
-		className: 'border-transparent bg-info-soft text-info',
-	},
-	completed: {
-		label: 'Завершена',
-		className: 'border-transparent bg-success-soft text-success',
-	},
-	cancelled: {
-		label: 'Отменена',
-		className: 'border-transparent bg-destructive/10 text-destructive',
-	},
-	no_show: {
-		label: 'Неявка',
-		className: 'border-transparent bg-warning-soft text-warning-foreground',
-	},
-}
-
-const MONTHS = [
-	'января',
-	'февраля',
-	'марта',
-	'апреля',
-	'мая',
-	'июня',
-	'июля',
-	'августа',
-	'сентября',
-	'октября',
-	'ноября',
-	'декабря',
-] as const
-
-function formatBookingDate(date: string): string {
-	const [, month, day] = date.split('-')
-	const monthLabel = MONTHS[Number(month) - 1] ?? ''
-	return `${Number(day)} ${monthLabel}`
-}
-
-export function BookingsPanel() {
+export function BookingsPanel({ role }: { role: ProfileRole }) {
 	const { hydrated: modulesHydrated, isConnected } = useModules()
-	const { bookings, hydrated: bookingsHydrated, addTestBooking } =
-		useBookings()
 
-	if (!modulesHydrated || !bookingsHydrated) {
+	if (!modulesHydrated) {
 		return (
 			<div className='flex flex-1 items-center justify-center py-20'>
 				<Spinner className='size-5 text-muted-foreground' />
@@ -126,12 +64,9 @@ export function BookingsPanel() {
 						отключён
 					</h1>
 					<p className='mt-4 text-sm leading-relaxed text-muted-foreground sm:text-base'>
-						Вкладка «Записи» скрыта из меню, но данные не потеряны:
-						сохранено записей —{' '}
-						<span className='font-semibold text-foreground'>
-							{bookings.length}
-						</span>
-						. Подключите модуль, чтобы снова открыть журнал записей.
+						Вкладка «Записи» скрыта из меню, но записи клиентов и окна
+						мастеров сохранены на сервере. Подключите модуль, чтобы
+						снова открыть журнал записей и календарь окон.
 					</p>
 					<Link
 						href='/dashboard/modules'
@@ -145,178 +80,44 @@ export function BookingsPanel() {
 		)
 	}
 
-	const confirmedCount = bookings.filter(
-		booking => booking.status === 'confirmed',
-	).length
-	const pendingCount = bookings.filter(
-		booking => booking.status === 'created',
-	).length
-
-	function handleAddTestBooking() {
-		const created = addTestBooking()
-		if (!created) {
-			return
-		}
-		toast.add({
-			title: 'Тестовая запись добавлена',
-			description: `${created.clientName} · ${created.service} · ${created.time}`,
-			type: 'success',
-		})
-	}
-
 	return (
 		<section className='flex flex-col gap-6'>
-			<div className='flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between'>
-				<div>
-					<div className='flex flex-wrap items-center gap-2.5'>
-						<h1 className='font-heading text-2xl font-semibold tracking-tight sm:text-3xl'>
-							Записи
-						</h1>
-						<Badge
-							variant='outline'
-							className='border-primary/20 bg-accent text-accent-foreground'
-						>
-							Тестовые данные
-						</Badge>
-					</div>
-					<p className='mt-1.5 text-sm text-muted-foreground'>
-						Онлайн-запись, расписание мастеров и статусы визитов.
-						Данные сохраняются независимо от состояния модуля.
-					</p>
-				</div>
-				<button
-					type='button'
-					onClick={handleAddTestBooking}
-					className={`inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-brand transition-colors hover:bg-primary-hover ${focusRing}`}
-				>
-					<PlusIcon aria-hidden='true' className='size-4' />
-					Добавить тестовую запись
-				</button>
+			<div className='flex flex-col gap-1.5'>
+				<h1 className='font-heading text-2xl font-semibold tracking-tight'>
+					Записи
+				</h1>
+				<p className='text-sm text-muted-foreground'>
+					Журнал записей клиентов и календарь окон записи мастеров.
+				</p>
 			</div>
 
-			<div className='grid gap-4 sm:grid-cols-3'>
-				<Card className='bg-card/80 shadow-xs'>
-					<CardHeader className='gap-2'>
-						<CardDescription className='flex items-center gap-2 text-xs font-medium'>
-							<DatabaseIcon
-								aria-hidden='true'
-								className='size-4 text-primary'
-							/>
-							Всего записей
-						</CardDescription>
-						<CardTitle className='font-heading text-2xl font-bold tracking-tight'>
-							{bookings.length}
-						</CardTitle>
-					</CardHeader>
-				</Card>
-				<Card className='bg-card/80 shadow-xs'>
-					<CardHeader className='gap-2'>
-						<CardDescription className='flex items-center gap-2 text-xs font-medium'>
-							<CheckCircle2Icon
-								aria-hidden='true'
-								className='size-4 text-success'
-							/>
-							Подтверждено
-						</CardDescription>
-						<CardTitle className='font-heading text-2xl font-bold tracking-tight'>
-							{confirmedCount}
-						</CardTitle>
-					</CardHeader>
-				</Card>
-				<Card className='bg-card/80 shadow-xs'>
-					<CardHeader className='gap-2'>
-						<CardDescription className='flex items-center gap-2 text-xs font-medium'>
-							<Clock3Icon
-								aria-hidden='true'
-								className='size-4 text-info'
-							/>
-							Ожидают подтверждения
-						</CardDescription>
-						<CardTitle className='font-heading text-2xl font-bold tracking-tight'>
-							{pendingCount}
-						</CardTitle>
-					</CardHeader>
-				</Card>
-			</div>
-
-			<Card className='overflow-hidden bg-card/90 shadow-card'>
-				<CardHeader className='border-b border-border/70'>
-					<div className='flex flex-wrap items-center justify-between gap-3'>
-						<div>
-							<CardTitle className='font-heading text-base font-semibold'>
-								Журнал записей
-							</CardTitle>
-							<CardDescription className='mt-1'>
-								Тестовые данные хранятся локально в браузере и
-								не удаляются при отключении модуля.
-							</CardDescription>
-						</div>
-						<span className='inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-accent-foreground'>
-							<CalendarDaysIcon
-								aria-hidden='true'
-								className='size-3.5'
-							/>
-							{bookings.length} записей
-						</span>
-					</div>
-				</CardHeader>
-				<CardContent className='px-0'>
-					<div className='overflow-x-auto'>
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead className='pl-4 sm:pl-6'>
-										Дата и время
-									</TableHead>
-									<TableHead>Клиент</TableHead>
-									<TableHead>Услуга</TableHead>
-									<TableHead>Мастер</TableHead>
-									<TableHead className='pr-4 sm:pr-6'>
-										Статус
-									</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{bookings.map(booking => {
-									const status = statusMeta[booking.status]
-									return (
-										<TableRow key={booking.id}>
-											<TableCell className='pl-4 sm:pl-6'>
-												<div className='font-medium text-foreground'>
-													{formatBookingDate(booking.date)}
-												</div>
-												<div className='text-xs text-muted-foreground'>
-													{booking.time}
-												</div>
-											</TableCell>
-											<TableCell>
-												<div className='font-medium text-foreground'>
-													{booking.clientName}
-												</div>
-												<div className='text-xs text-muted-foreground'>
-													{booking.phone}
-												</div>
-											</TableCell>
-											<TableCell>{booking.service}</TableCell>
-											<TableCell>{booking.master}</TableCell>
-											<TableCell className='pr-4 sm:pr-6'>
-												<Badge
-													variant='outline'
-													className={cn(
-														status.className,
-													)}
-												>
-													{status.label}
-												</Badge>
-											</TableCell>
-										</TableRow>
-									)
-								})}
-							</TableBody>
-						</Table>
-					</div>
-				</CardContent>
-			</Card>
+			<Tabs defaultValue='journal' className='gap-5'>
+				<TabsList className='h-10 w-full justify-start rounded-xl bg-muted p-1 sm:w-fit'>
+					<TabsTrigger
+						value='journal'
+						className='h-8 gap-2 rounded-lg px-4'
+					>
+						<CalendarDaysIcon aria-hidden='true' className='size-4' />
+						Журнал записей
+					</TabsTrigger>
+					<TabsTrigger
+						value='windows'
+						className='h-8 gap-2 rounded-lg px-4'
+					>
+						<CalendarClockIcon
+							aria-hidden='true'
+							className='size-4'
+						/>
+						Окна записи
+					</TabsTrigger>
+				</TabsList>
+				<TabsContent value='journal'>
+					<BookingsJournal role={role} />
+				</TabsContent>
+				<TabsContent value='windows'>
+					<BookingWindowsPanel role={role} />
+				</TabsContent>
+			</Tabs>
 		</section>
 	)
 }
