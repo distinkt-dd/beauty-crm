@@ -1,89 +1,54 @@
-# Развёртывание и эксплуатация
+# Развёртывание Beauty CRM
 
-Актуально на 2026-12-21. Статус: **приложение готово к локальному запуску, но production-развёртывание требует доработок** (см. раздел «Что нужно для production» и `docs/mvp-todo.md`).
+Для локальной разработки с одним PostgreSQL остаётся обычный `docker-compose.yml`; см. [настройку](setup.md). Продакшен-конфигурация отдельная: Caddy с HTTPS → Next.js и NestJS → PostgreSQL 16. База и API не публикуют порты в интернет. Браузер ходит в API по тому же origin через `/backend`; Next.js обращается к API по внутренней сети Docker. `/backend/health` проверяет процесс, `/backend/ready` — доступность БД и применение миграций релиза.
 
-## 1. Что есть сейчас
+## Первый запуск
 
-- `docker-compose.yml` поднимает только PostgreSQL 16 (`beauty-crm-postgres`, volume `beauty-crm-postgres-data`, порт `5432:5432`).
-- `backend/` собирается в `dist/` (`npm run build`), запускается `node dist/main.js` или `npm run start:prod`; слушает `PORT` (по умолчанию `3001`).
-- `frontend/` собирается `npm run build`, запускается `npm run start`; по умолчанию порт `3000`.
-- Загруженные файлы пишутся в `backend/uploads/` (локальная ФС) и раздаются NestJS по `/uploads/...`.
-- Dockerfile для API/web, CI, healthcheck и reverse-proxy в репозитории пока отсутствуют.
-
-## 2. Переменные окружения
-
-### Backend (`backend/.env`, пример — `backend/.env.example`)
-
-| Переменная | Назначение | Значение по умолчанию / примечание |
-|---|---|---|
-| `DATABASE_URL` | Строка подключения PostgreSQL для Prisma и API | `postgresql://postgres:postgres@localhost:5432/beauty_crm?schema=public` в примере; в текущем локальном окружении может использоваться порт `5433` — смотрите фактический `backend/.env` и проброс порта контейнера. |
-| `PORT` | Порт API | `3001`. |
-| `JWT_SECRET` | Секрет подписи JWT | Обязателен, минимум 16 символов; в production — случайная длинная строка из секрет-хранилища. |
-| `JWT_ACCESS_TTL_SECONDS` | Время жизни access-токена | `86400` в `.env.example`, fallback кода — `86400`; для production рекомендуется меньше (например, 900). |
-| `JWT_REFRESH_TTL_SECONDS` | Время жизни refresh-токена | `7776000` (90 дней) в `.env.example`; fallback кода — `7776000`. |
-| `NODE_ENV` | Режим | `production` включает `secure` cookies и влияет на поведение окружения. |
-
-### Frontend
-
-| Переменная | Назначение | Примечание |
-|---|---|---|
-| `NEXT_PUBLIC_API_URL` | Базовый URL API для браузера | Локально `http://localhost:3001` (fallback в `frontend/src/lib/api/client.ts`). Должен быть доступен из браузера пользователя. |
-| `API_URL` | URL API для серверных запросов Next.js (SSR, `proxy.ts`, страницы) | Если не задан, используется `NEXT_PUBLIC_API_URL` или `http://localhost:3001`. В Docker/проде обычно внутренний адрес API. |
-
-Telegram/email/SMS/платёжные ключи не используются — интеграций пока нет.
-
-## 3. Production-сборка и запуск (ручной вариант)
+1. Установить Docker с Compose v2 на Linux-хосте. Направить DNS домена (например, `crm.example.com`) на этот хост, открыть входящие TCP 80/443 для Caddy. Порты 3000/3001/5432 открывать не нужно.
+2. Создать файл `.env.production` из шаблона, ограничить доступ к нему (`chmod 600`). Указать `APP_HOST` без схемы, пути и порта. Сгенерировать независимые значения `POSTGRES_PASSWORD` и `JWT_SECRET`, например, дважды запустив `openssl rand -hex 32`. Использовать URL-безопасный пароль БД, поскольку он подставляется в `DATABASE_URL`. Не коммитить файл/секреты и не сохранять развёрнутый вывод `docker compose config` в логах.
+3. Указать в `IMAGE_TAG` SHA релиза для различения локально собранных образов. Использовать постоянное имя compose-проекта на всех обновлениях.
 
 ```bash
-# 1. База данных
-docker compose up -d
-
-# 2. Backend
-cd backend
-npm ci
-npx prisma generate
-npx prisma migrate deploy
-npm run build
-NODE_ENV=production npm run start:prod
-
-# 3. Frontend
-cd ../frontend
-npm ci
-npm run build
-npm run start
+cp .env.production.example .env.production
+chmod 600 .env.production
+# Заполнить APP_HOST, секреты и IMAGE_TAG, затем:
+dc() { docker compose --env-file .env.production -p beauty-crm-prod -f docker-compose.prod.yml "$@"; }
+dc config --quiet
+dc build api web
+dc up -d --wait --wait-timeout 180
+dc ps -a
+curl --fail https://crm.example.com/backend/health
+curl --fail https://crm.example.com/backend/ready
+curl --fail --head https://crm.example.com/
 ```
 
-Примечания:
-- `prisma migrate deploy` применяет миграции без генерации новых; `prisma:seed` в production не запускать (сид **удаляет все данные** и создаёт демо-салон).
-- Для запуска backend из `dist/` убедитесь, что `DATABASE_URL`/`JWT_SECRET` доступны процессу (файл `.env` в `backend/` или переменные окружения).
-- Next.js standalone/Docker-образ не настроен; при контейнеризации нужен Dockerfile для `frontend` и `backend`.
+Контейнер `migrate` одноразовый: `Exited (0)` нормально. API не запускается, пока миграции не применены, а Next.js и Caddy дожидаются готовности сервисов. Логи: `dc logs --tail 100 migrate api web proxy`. После запуска проверить регистрацию/вход, обновление cookie-сессии, публикацию фото и публичную запись по [ручному чек-листу](runbook.md). Не запускать `prisma:seed`: он удаляет имеющиеся записи. Для проверки локального TLS можно задать `APP_HOST=localhost`, использовать свободные 80/443 и доверять локальному CA Caddy только на тестовом компьютере.
 
-## 4. Что нужно для production
+Backend получает `CORS_ORIGINS=https://<APP_HOST>` для CORS и CSRF. Для альтернативной схемы деплоя это список точных HTTPS-origin через запятую, без пути и завершающего слеша. `APP_ORIGIN` определяет внешний origin для SSR-обновления сессии и редиректов. Auth cookies выставляются как Secure в режиме production. Compose доверяет только одному промежуточному узлу; Caddy передаёт API адрес своего входящего соединения, а не заголовок клиента. Не публикуйте порт API при включённом TRUST_SINGLE_PROXY. До появления общего хранилища лимитов не запускайте больше одной реплики API. Изменение домена/протокола требует нового входа клиентов.
 
-1. **CORS и CSRF origins.** Сейчас `backend/src/common/config/cors.ts` содержит только `http://localhost:3000`, `http://localhost:5173`, `http://localhost:8080`. Нужна конфигурация реального домена(ов) через env; иначе браузерные запросы и refresh в `proxy.ts` будут отклонены `CsrfGuard`.
-2. **HTTPS и cookies.** При `NODE_ENV=production` cookies получают `secure: true`; без HTTPS вход работать не будет. Обычно TLS терминируется на reverse proxy (Nginx/Traefik/Caddy) с пробросом на Next.js и NestJS.
-3. **Хранилище загрузок.** `backend/uploads/` должен лежать на постоянном volume или в объектном хранилище (S3/MinIO); иначе файлы пропадут при пересоздании контейнера. Нужна и раздача `/uploads/` (NestJS static или CDN/reverse proxy).
-4. **Секреты.** `JWT_SECRET` только из секрет-хранилища; не коммитить `.env`. Для production уменьшить TTL access-токена и настроить ротацию refresh.
-5. **Health/readiness.** Сейчас `GET /` возвращает `Hello World!`; нужен `/health` (процесс) и `/ready` (проверка БД/миграций) для оркестратора/балансировщика.
-6. **Ограничения трафика.** Нет rate limiting на `/auth/login`, `/auth/register`, публичный поиск записей по телефону и создание записей; нужно добавить на уровне API/reverse proxy.
-7. **Логи и мониторинг.** Нет структурированных логов с `requestId`/`salonId`, метрик и алертов; ошибки логируются стандартным Nest logger.
-8. **Резервные копии и миграции.** Настроить регулярный `pg_dump`/PITR, проверять восстановление; миграции применять через `prisma migrate deploy` в контролируемом релизном шаге.
-9. **Процессы.** Запуск через systemd/PM2/контейнерный оркестратор с автоперезапуском; отдельные окружения/staging.
-10. **Домены и публичные ссылки.** Публичная запись строится от origin frontend (`/booking/<slug>`), QR и ссылка в дашборде используют `window.location.origin`; при смене домена ссылки и QR нужно обновить/проверить.
+## Обновление, бэкап и восстановление
 
-## 5. Откат
+Перед миграцией сохранить **БД и файлы одним комплектом**, а также текущую ревизию и `IMAGE_TAG`. Для согласованного снимка остановить запись на время бэкапа (например, в запланированное окно остановить proxy, web и api). Пример для Bash, выполняется на сервере:
 
-- Код: вернуть предыдущий релиз/образ и перезапустить процессы.
-- БД: перед релизом — резервная копия; откат миграций Prisma вручную по SQL (Prisma не хранит автоматический down), при критической ошибке — восстановление из бэкапа.
-- Загрузки: синхронизировать/бэкапить volume `backend/uploads/` (или бакет) вместе с БД.
+```bash
+set -e
+umask 077
+backup_dir="backup-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir "$backup_dir"
+dc stop proxy web api
+trap 'dc start api web proxy' EXIT
+dc exec -T postgres pg_dump -U beauty_crm -Fc beauty_crm > "$backup_dir/db.dump"
+dc run --rm --no-deps -T api tar -C /app/uploads -czf - . > "$backup_dir/uploads.tgz"
+dc exec -T postgres pg_restore --list < "$backup_dir/db.dump" >/dev/null
+tar -tzf "$backup_dir/uploads.tgz" >/dev/null
+dc start api web proxy
+trap - EXIT
+```
 
-## 6. Чек-лист перед пилотом
+Хранить копии за пределами хоста с шифрованием и ограниченным доступом: они содержат персональные данные. При обновлении собрать образы нового релиза и повторить `dc up -d --wait --wait-timeout 180`; новые контейнеры выполнят `prisma migrate deploy`. Зафиксировать результат smoke-проверок.
 
-- [ ] Production CORS/CSRF origins и HTTPS настроены, cookies работают.
-- [ ] `prisma migrate deploy` применён к чистой/пилотной БД.
-- [ ] `JWT_SECRET` и TTL заданы через секреты.
-- [ ] Постоянное хранилище загрузок и бэкапы БД/файлов.
-- [ ] Health/readiness и базовый мониторинг/логи.
-- [ ] Rate limiting на auth и публичных эндпоинтах.
-- [ ] Демо-сид не запускается на production-БД.
-- [ ] Пройдены ручные сценарии из `docs/runbook.md` и проверки сборки/тестов.
+**Откат:** откатить код и `IMAGE_TAG` к прошлому релизу, если схема совместима. Prisma не выполняет автоматических down-миграций. При несовместимой схеме восстановить согласованные БД и uploads из комплекта, сделанного до релиза. Сначала проверить процедуру в изолированном контуре: запустить только `postgres` с другим именем Compose-проекта, восстановить в пустую БД через `pg_restore -U beauty_crm -d beauty_crm --no-owner --exit-on-error`, восстановить архив через `dc run --rm --no-deps -T api tar -C /app/uploads -xzf -`, затем поднять прежний релиз и проверить целостность. Никогда не использовать `docker compose down -v` для обновления.
+
+## Проверки CI
+
+GitHub Actions запускает lint, проверку типов и сборку API и web. Бэкенд дополнительно проходит unit- и e2e-тесты на отдельной PostgreSQL с применёнными миграциями, без демо-сида. CI не развёртывает production и не требует его секретов.

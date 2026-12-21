@@ -38,6 +38,7 @@ type InternalRequestConfig<TResponse> = {
 
 function normalizeBaseUrl(value: string): string {
 	const trimmed = value.trim()
+	if (trimmed === '/backend') return trimmed
 	if (!trimmed) {
 		throw new Error('Базовый URL API не может быть пустым')
 	}

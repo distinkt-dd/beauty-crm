@@ -12,7 +12,7 @@ export function GET(request: NextRequest) {
 		request.nextUrl.searchParams.get('next'),
 	)
 	const response = NextResponse.redirect(
-		new URL(buildLoginPath(nextPath), request.url),
+		new URL(buildLoginPath(nextPath), process.env.APP_ORIGIN ?? request.url),
 	)
 	response.cookies.delete({ name: REFRESH_TOKEN_COOKIE, path: '/auth' })
 	response.cookies.set(ACCESS_TOKEN_COOKIE, '', { path: '/', maxAge: 0 })

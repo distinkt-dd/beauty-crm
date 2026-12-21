@@ -128,7 +128,7 @@ async function refreshTokens(
 				Accept: 'application/json',
 				'Content-Type': 'application/json',
 				Cookie: `${REFRESH_TOKEN_COOKIE}=${refreshToken}`,
-				Origin: request.nextUrl.origin,
+				Origin: process.env.APP_ORIGIN ?? request.nextUrl.origin,
 				'X-CSRF-Protection': '1',
 			},
 			body: '{}',
@@ -216,7 +216,7 @@ export async function proxy(request: NextRequest) {
 		if (authRoute) {
 			const nextPath = request.nextUrl.searchParams.get('next')
 			return NextResponse.redirect(
-				new URL(resolvePostAuthRedirect(nextPath), request.url),
+				new URL(resolvePostAuthRedirect(nextPath), process.env.APP_ORIGIN ?? request.url),
 			)
 		}
 		return NextResponse.next()
@@ -227,7 +227,7 @@ export async function proxy(request: NextRequest) {
 		if (authRoute) {
 			const nextPath = request.nextUrl.searchParams.get('next')
 			const response = NextResponse.redirect(
-				new URL(resolvePostAuthRedirect(nextPath), request.url),
+				new URL(resolvePostAuthRedirect(nextPath), process.env.APP_ORIGIN ?? request.url),
 			)
 			applyAuthCookies(response, refreshed)
 			return response
@@ -249,7 +249,7 @@ export async function proxy(request: NextRequest) {
 	}
 
 	if (protectedRoute) {
-		const loginUrl = new URL('/login', request.url)
+		const loginUrl = new URL('/login', process.env.APP_ORIGIN ?? request.url)
 		loginUrl.searchParams.set('next', `${pathname}${search}`)
 
 		const response = NextResponse.redirect(loginUrl)

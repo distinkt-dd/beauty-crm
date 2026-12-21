@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { HealthController } from './health.controller.js';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { CsrfGuard } from './common/guards/csrf.guard.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
@@ -28,7 +29,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ServicesModule,
     TokenModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, HealthController],
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: CsrfGuard },
