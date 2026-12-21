@@ -14,6 +14,7 @@ import type {
   TUserProfile,
 } from '../../common/types/profile.js';
 import type { TUserPublic } from '../../common/types/user.js';
+import { ApiRate } from '../../common/guards/api-rate.guard.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { AcceptInvitationDto } from './dto/accept-invitation.dto.js';
 import { ProfileService } from './profile.service.js';
@@ -24,6 +25,7 @@ type AuthenticatedRequest = Request & { user: TUserPublic };
 export class InvitationsController {
   constructor(private readonly profileService: ProfileService) {}
 
+  @ApiRate('invitation')
   @Get(':token')
   getInvitation(@Param('token') token: string): Promise<TInvitationInfo> {
     return this.profileService.getInvitationByToken(token);
