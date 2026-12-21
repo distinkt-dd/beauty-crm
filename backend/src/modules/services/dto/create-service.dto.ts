@@ -3,6 +3,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  ValidateIf,
   Max,
   MaxLength,
   Min,
@@ -39,4 +40,10 @@ export class CreateServiceDto {
   @Min(0, { message: 'Цена не может быть отрицательной!' })
   @Max(100000000, { message: 'Цена не может превышать 100 000 000!' })
   price: number;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsInt({ message: 'Длительность должна быть целым числом минут!' })
+  @Min(1)
+  @Max(720)
+  durationMinutes?: number;
 }

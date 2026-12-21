@@ -55,6 +55,7 @@ export function ServiceDialog({
 	const [savedService, setSavedService] = useState<Service | null>(service)
 	const [name, setName] = useState(service?.name ?? '')
 	const [description, setDescription] = useState(service?.description ?? '')
+	const [durationMinutes, setDurationMinutes] = useState(String(service?.durationMinutes ?? 30))
 	const [price, setPrice] = useState(service ? String(service.price) : '')
 	const [selectedFiles, setSelectedFiles] = useState<File[]>([])
 	const fileInputRef = useRef<HTMLInputElement>(null)
@@ -148,7 +149,7 @@ export function ServiceDialog({
 			return
 		}
 
-		const parsed = serviceFormSchema.safeParse({ name, description, price })
+		const parsed = serviceFormSchema.safeParse({ name, description, price, durationMinutes })
 		if (!parsed.success) {
 			const nextErrors: ServiceFieldErrors = {}
 			for (const issue of parsed.error.issues) {
@@ -158,6 +159,9 @@ export function ServiceDialog({
 				}
 				if (field === 'description' && !nextErrors.description) {
 					nextErrors.description = issue.message
+				}
+				if (field === 'durationMinutes' && !nextErrors.durationMinutes) {
+					nextErrors.durationMinutes = issue.message
 				}
 				if (field === 'price' && !nextErrors.price) {
 					nextErrors.price = issue.message
@@ -300,6 +304,26 @@ export function ServiceDialog({
 								}
 							/>
 							<FieldError>{fieldErrors.description}</FieldError>
+						</Field>
+
+						<Field data-invalid={Boolean(fieldErrors.durationMinutes)}>
+							<FieldLabel htmlFor='service-duration'>Длительность, мин *</FieldLabel>
+							<Input
+								id='service-duration'
+								name='durationMinutes'
+								type='number'
+								inputMode='numeric'
+								min={1}
+								max={720}
+								step={1}
+								value={durationMinutes}
+								onChange={event => {
+									setDurationMinutes(event.target.value)
+									setFieldErrors(current => ({ ...current, durationMinutes: undefined }))
+								}}
+								aria-invalid={Boolean(fieldErrors.durationMinutes) || undefined}
+							/>
+							<FieldError>{fieldErrors.durationMinutes}</FieldError>
 						</Field>
 
 						<Field data-invalid={Boolean(fieldErrors.price)}>

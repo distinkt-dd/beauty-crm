@@ -13,6 +13,7 @@ const SERVICE_SELECT = {
   name: true,
   description: true,
   price: true,
+  durationMinutes: true,
   photos: {
     select: {
       id: true,
@@ -30,6 +31,7 @@ export type TServiceUpdateData = {
   name?: string;
   description?: string | null;
   price?: number;
+  durationMinutes?: number;
 };
 
 @Injectable()
@@ -69,7 +71,7 @@ export class ServicesRepository {
 
   async createService(
     salonId: string,
-    data: { name: string; description: string | null; price: number },
+    data: { name: string; description: string | null; price: number; durationMinutes?: number },
     actorUserId: string,
   ): Promise<TService> {
     return this.prismaService.$transaction(async (tx) => {

@@ -74,6 +74,7 @@ model Salon {
   minBookingWindowsPerMonth Int @default(0) @map("min_booking_windows_per_month")
   maxBookingWindowsPerMonth Int @default(30) @map("max_booking_windows_per_month")
   bookingStepMinutes         Int @default(30) @map("booking_step_minutes")
+  timezone                   String @default("Asia/Yekaterinburg")
 
   memberships    SalonMembership[]
   modules        SalonModule[]
@@ -98,6 +99,7 @@ model Service {
   name        String
   description String?
   price       Int
+  durationMinutes Int @default(30) @map("duration_minutes")
 
   salon    Salon          @relation(fields: [salonId], references: [id], onDelete: Cascade)
   photos   ServicePhoto[]
@@ -264,6 +266,7 @@ model Booking {
   serviceId     String? @map("service_id")
   serviceName   String  @map("service_name")
   servicePrice  Int     @map("service_price")
+  serviceDurationMinutes Int @default(30) @map("service_duration_minutes")
   masterId      String? @map("master_membership_id")
   masterName    String  @map("master_name")
   date          String

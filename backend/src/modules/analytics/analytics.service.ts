@@ -85,7 +85,7 @@ export class AnalyticsService {
     }
 
     const today = new Date();
-    const dateRange = getAnalyticsRepositoryDateRange(period, today);
+    const dateRange = getAnalyticsRepositoryDateRange(period, today, membership.salon.timezone);
     const filters = {
       masterId: selectedMasterId ?? undefined,
       ...dateRange,
@@ -117,6 +117,7 @@ export class AnalyticsService {
         id: membership.salon.id,
         name: membership.salon.name,
         bookingStepMinutes: membership.salon.bookingStepMinutes,
+        timezone: membership.salon.timezone,
         servicesCount,
       },
       masters: masters.map(master => ({

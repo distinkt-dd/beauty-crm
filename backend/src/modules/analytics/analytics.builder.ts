@@ -25,6 +25,8 @@ import type {
   TAnalyticsWindowRow,
 } from './repositories/analytics.repository.js';
 
+import { getSalonDateTime } from '../bookings/booking-time.js';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STATUS_ORDER: readonly BookingStatus[] = [
   BookingStatus.CREATED,
@@ -50,6 +52,7 @@ export type TAnalyticsSalonInput = {
   id: string;
   name: string;
   bookingStepMinutes: number;
+  timezone?: string;
   servicesCount: number;
 };
 
@@ -104,10 +107,6 @@ function toUtcDateString(date: Date): string {
   return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`;
 }
 
-function toLocalDateString(date: Date): string {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-}
-
 function parseDateString(value: string): Date {
   const [year, month, day] = value.split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, day));
@@ -158,10 +157,9 @@ function getHour(value: string): number {
 function getPresetRange(
   period: Exclude<TAnalyticsPeriod, 'all'>,
   today: Date,
+  timezone?: string,
 ): TPeriodRange {
-  const end = new Date(
-    Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()),
-  );
+  const end = parseDateString(getSalonDateTime(today, timezone).date);
   const from = addUtcDays(end, -(PRESET_DAYS[period] - 1));
   return {
     key: period,
@@ -174,11 +172,12 @@ function getPresetRange(
 export function getAnalyticsRepositoryDateRange(
   period: TAnalyticsPeriod,
   today: Date,
+  timezone?: string,
 ): { from?: string; to?: string } {
   if (period === 'all') {
     return {};
   }
-  const range = getPresetRange(period, today);
+  const range = getPresetRange(period, today, timezone);
   return { from: range.from, to: range.to };
 }
 
@@ -187,12 +186,13 @@ function resolvePeriodRange(
   today: Date,
   bookings: TAnalyticsBookingRow[],
   windows: TAnalyticsWindowRow[],
+  timezone?: string,
 ): TPeriodRange {
   if (period !== 'all') {
-    return getPresetRange(period, today);
+    return getPresetRange(period, today, timezone);
   }
 
-  const todayKey = toLocalDateString(today);
+  const todayKey = getSalonDateTime(today, timezone).date;
   const dates = [
     todayKey,
     ...bookings.map(booking => booking.date),
@@ -575,6 +575,14 @@ function aggregateWindowStats(
   return { total, byMaster };
 }
 
+function countBookedSlots(bookings: TAnalyticsBookingRow[], stepMinutes: number): number {
+  const step = stepMinutes > 0 ? stepMinutes : 30;
+  // A visit uses as many step-sized blocks as its snapshotted duration requires.
+  return bookings.reduce((total, booking) =>
+    total + (isVisitStatus(booking.status) ? Math.ceil(booking.serviceDurationMinutes / step) : 0),
+  0);
+}
+
 function buildLoad(
   windowsStats: TWindowStats,
   bookedSlots: number,
@@ -670,9 +678,7 @@ function buildByMaster(
       windowMinutes: 0,
       availableSlots: 0,
     };
-    const bookedSlots = bookings.filter(booking =>
-      isVisitStatus(booking.status),
-    ).length;
+    const bookedSlots = countBookedSlots(bookings, input.salon.bookingStepMinutes);
 
     return {
       key: master.id,
@@ -809,6 +815,7 @@ export function buildAnalytics(input: TAnalyticsBuildInput): TAnalytics {
     input.today,
     input.bookings,
     input.windows,
+    input.salon.timezone,
   );
   const periodBookings = input.bookings.filter(booking =>
     inRange(booking.date, range),
@@ -824,9 +831,7 @@ export function buildAnalytics(input: TAnalyticsBuildInput): TAnalytics {
     periodWindows,
     input.salon.bookingStepMinutes,
   );
-  const bookedSlots = periodBookings.filter(booking =>
-    isVisitStatus(booking.status),
-  ).length;
+  const bookedSlots = countBookedSlots(periodBookings, input.salon.bookingStepMinutes);
   const masters = input.masters
     .map(master => ({ ...master }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));

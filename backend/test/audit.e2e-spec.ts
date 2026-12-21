@@ -107,6 +107,11 @@ describe.skipIf(!e2eDatabaseUrl)('booking audit (isolated PostgreSQL)', () => {
   it('records creation and transitions with an actor; confines history and audit to the owner', async () => {
     if (!app) throw new Error('Nest fixture missing');
     const http = request(app.getHttpServer());
+    await http
+      .post('/salons/current/booking-windows')
+      .auth(owner.token, { type: 'bearer' })
+      .send({ date, masterId, startTime: '17:30', endTime: '18:30' })
+      .expect(409);
     const created = await http
       .post('/salons/current/bookings')
       .auth(owner.token, { type: 'bearer' })

@@ -22,6 +22,7 @@ export type Booking = {
 	serviceId: string | null
 	serviceName: string
 	servicePrice: number
+	serviceDurationMinutes: number
 	masterId: string | null
 	masterName: string
 	date: string
@@ -58,6 +59,7 @@ export type BookingWindowLimits = {
 	globalMin: number
 	globalMax: number
 	bookingStepMinutes: number
+	timezone: string
 	masters: MasterBookingWindowLimits[]
 }
 

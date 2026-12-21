@@ -21,6 +21,9 @@ import { assertBookingStatusTransition, canPublicChangeBooking } from './booking
 import {
   isDateTimeInPast,
   isTimeAlignedToStep,
+  isContinuousSalonInterval,
+  minutesToTime,
+  timeToMinutes,
 } from './booking-time.js';
 import { CreateBookingDto } from './dto/create-booking.dto.js';
 import { CreatePublicBookingDto } from './dto/create-public-booking.dto.js';
@@ -108,12 +111,6 @@ export class BookingsService {
       throw new BadRequestException('Укажите корректную дату записи!');
     }
 
-    if (isDateTimeInPast(dto.date, dto.startTime)) {
-      throw new BadRequestException(
-        'Нельзя записаться на прошедшее время!',
-      );
-    }
-
     const service = await this.bookingsRepository.findService(
       membership.salonId,
       dto.serviceId,
@@ -129,39 +126,17 @@ export class BookingsService {
       throw new NotFoundException('Мастер не найден!');
     }
 
-    const stepMinutes = membership.salon.bookingStepMinutes;
-    if (!isTimeAlignedToStep(dto.startTime, stepMinutes)) {
-      throw new BadRequestException(
-        `Время записи должно быть кратно шагу записи — ${stepMinutes} мин!`,
-      );
-    }
-
-    const availableWindow =
-      await this.bookingsRepository.findBookingWindowForTime(
-        master.id,
-        dto.date,
-        dto.startTime,
-      );
-    if (!availableWindow) {
-      throw new ConflictException(
-        'У мастера нет окна записи на выбранные дату и время!',
-      );
-    }
-
     const status = dto.status ?? BookingStatus.CREATED;
-    if (isActiveStatus(status)) {
-      const conflict = await this.bookingsRepository.findBookingConflict(
-        membership.salonId,
-        master.id,
-        dto.date,
-        dto.startTime,
-      );
-      if (conflict) {
-        throw new ConflictException(
-          'У мастера уже есть запись на это время!',
-        );
-      }
-    }
+    await this.ensureSlotAvailable({
+      salonId: membership.salonId,
+      stepMinutes: membership.salon.bookingStepMinutes,
+      timezone: membership.salon.timezone,
+      masterId: master.id,
+      date: dto.date,
+      startTime: dto.startTime,
+      durationMinutes: service.durationMinutes,
+      checkConflicts: isActiveStatus(status),
+    });
 
     return this.saveBooking(() =>
       this.bookingsRepository.createBooking({
@@ -172,6 +147,7 @@ export class BookingsService {
         serviceId: service.id,
         serviceName: service.name,
         servicePrice: service.price,
+        serviceDurationMinutes: service.durationMinutes,
         masterId: master.id,
         masterName: master.name,
         date: dto.date,
@@ -243,14 +219,15 @@ export class BookingsService {
       throw new BadRequestException('Укажите корректную дату записи!');
     }
 
+    const changingService = dto.serviceId !== undefined && dto.serviceId !== booking.serviceId;
     const service =
-      dto.serviceId !== undefined
+      dto.serviceId !== undefined && changingService
         ? await this.bookingsRepository.findService(
             membership.salonId,
             dto.serviceId,
           )
         : null;
-    if (dto.serviceId !== undefined && !service) {
+    if (changingService && !service) {
       throw new NotFoundException('Услуга не найдена!');
     }
 
@@ -273,57 +250,25 @@ export class BookingsService {
     const scheduleChanged =
       nextMasterId !== booking.masterId ||
       nextDate !== booking.date ||
-      nextStartTime !== booking.startTime;
-    if (scheduleChanged && !canPublicChangeBooking(booking.status)) {
-      throw new BadRequestException('Нельзя перенести завершённую, отменённую запись или неявку');
-    }
-    const reactivating =
-      !isActiveStatus(booking.status) && isActiveStatus(nextStatus);
-    if (
-      nextMasterId &&
-      isActiveStatus(nextStatus) &&
-      (scheduleChanged || reactivating)
-    ) {
-      if (isDateTimeInPast(nextDate, nextStartTime)) {
-        throw new BadRequestException(
-          'Нельзя записаться на прошедшее время!',
-        );
+      nextStartTime !== booking.startTime ||
+      changingService;
+    if (scheduleChanged) {
+      if (!canPublicChangeBooking(booking.status) || !canPublicChangeBooking(nextStatus)) {
+        throw new BadRequestException('Перенос возможен только для открытой записи');
       }
-      const stepMinutes = membership.salon.bookingStepMinutes;
-      if (!isTimeAlignedToStep(nextStartTime, stepMinutes)) {
-        throw new BadRequestException(
-          `Время записи должно быть кратно шагу записи — ${stepMinutes} мин!`,
-        );
+      if (!nextMasterId) {
+        throw new BadRequestException('Выберите мастера');
       }
-      const availableWindow =
-        await this.bookingsRepository.findBookingWindowForTime(
-          nextMasterId,
-          nextDate,
-          nextStartTime,
-        );
-      if (!availableWindow) {
-        throw new ConflictException(
-          'У мастера нет окна записи на выбранные дату и время!',
-        );
-      }
-    }
-    if (
-      nextMasterId &&
-      isActiveStatus(nextStatus) &&
-      (scheduleChanged || dto.status !== undefined)
-    ) {
-      const conflict = await this.bookingsRepository.findBookingConflict(
-        membership.salonId,
-        nextMasterId,
-        nextDate,
-        nextStartTime,
-        booking.id,
-      );
-      if (conflict) {
-        throw new ConflictException(
-          'У мастера уже есть запись на это время!',
-        );
-      }
+      await this.ensureSlotAvailable({
+        salonId: membership.salonId,
+        stepMinutes: membership.salon.bookingStepMinutes,
+        timezone: membership.salon.timezone,
+        masterId: nextMasterId,
+        date: nextDate,
+        startTime: nextStartTime,
+        durationMinutes: service?.durationMinutes ?? booking.serviceDurationMinutes,
+        excludeBookingId: booking.id,
+      });
     }
 
     return this.saveBooking(() =>
@@ -342,6 +287,7 @@ export class BookingsService {
               serviceId: service.id,
               serviceName: service.name,
               servicePrice: service.price,
+              serviceDurationMinutes: service.durationMinutes,
             }
           : {}),
         ...(master
@@ -396,6 +342,7 @@ export class BookingsService {
     );
     return {
       stepMinutes: salon.bookingStepMinutes,
+      timezone: salon.timezone,
       ...schedule,
     };
   }
@@ -445,9 +392,11 @@ export class BookingsService {
     await this.ensureSlotAvailable({
       salonId: salon.id,
       stepMinutes: salon.bookingStepMinutes,
+      timezone: salon.timezone,
       masterId: master.id,
       date: dto.date,
       startTime: dto.startTime,
+      durationMinutes: service.durationMinutes,
     });
 
     return this.saveBooking(() =>
@@ -459,6 +408,7 @@ export class BookingsService {
         serviceId: service.id,
         serviceName: service.name,
         servicePrice: service.price,
+        serviceDurationMinutes: service.durationMinutes,
         masterId: master.id,
         masterName: master.name,
         date: dto.date,
@@ -529,9 +479,11 @@ export class BookingsService {
     await this.ensureSlotAvailable({
       salonId: salon.id,
       stepMinutes: salon.bookingStepMinutes,
+      timezone: salon.timezone,
       masterId: nextMasterId,
       date: nextDate,
       startTime: nextStartTime,
+      durationMinutes: booking.serviceDurationMinutes,
       excludeBookingId: booking.id,
     });
 
@@ -551,8 +503,8 @@ export class BookingsService {
       return await operation();
     } catch (error) {
       if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
+        (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') ||
+        (error instanceof Error && error.message.includes('bookings_active_master_interval_excl'))
       ) {
         throw new ConflictException(
           'У мастера уже есть запись на это время!',
@@ -565,20 +517,26 @@ export class BookingsService {
   private async ensureSlotAvailable(params: {
     salonId: string;
     stepMinutes: number;
+    timezone: string;
     masterId: string;
     date: string;
     startTime: string;
+    durationMinutes: number;
     excludeBookingId?: string;
+    checkConflicts?: boolean;
   }): Promise<void> {
     const {
       salonId,
       stepMinutes,
+      timezone,
       masterId,
       date,
       startTime,
+      durationMinutes,
       excludeBookingId,
+      checkConflicts = true,
     } = params;
-    if (isDateTimeInPast(date, startTime)) {
+    if (isDateTimeInPast(date, startTime, timezone)) {
       throw new BadRequestException(
         'Нельзя записаться на прошедшее время!',
       );
@@ -588,22 +546,33 @@ export class BookingsService {
         `Время записи должно быть кратно шагу записи — ${stepMinutes} мин!`,
       );
     }
+    const endMinute = timeToMinutes(startTime) + durationMinutes;
+    if (endMinute >= 24 * 60) {
+      throw new ConflictException('Услуга не помещается в рабочий день мастера!');
+    }
+    const endTime = minutesToTime(endMinute);
+    if (!isContinuousSalonInterval(date, startTime, endTime, timezone)) {
+      throw new ConflictException('Интервал пересекает перевод часов в часовом поясе салона!');
+    }
     const availableWindow =
       await this.bookingsRepository.findBookingWindowForTime(
         masterId,
         date,
         startTime,
+        endTime,
       );
     if (!availableWindow) {
       throw new ConflictException(
         'У мастера нет окна записи на выбранные дату и время!',
       );
     }
+    if (!checkConflicts) return;
     const conflict = await this.bookingsRepository.findBookingConflict(
       salonId,
       masterId,
       date,
       startTime,
+      durationMinutes,
       excludeBookingId,
     );
     if (conflict) {

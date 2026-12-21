@@ -483,7 +483,7 @@ export function ServicesManager() {
 													variant='secondary'
 													className='shrink-0 text-sm font-semibold'
 												>
-													{formatPrice(service.price)}
+													{formatPrice(service.price)} · {service.durationMinutes} мин
 												</Badge>
 											</div>
 											{service.description && (

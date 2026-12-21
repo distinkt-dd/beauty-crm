@@ -28,6 +28,7 @@ function createMembership(
       id: 'salon-1',
       name: 'Студия',
       bookingStepMinutes: 30,
+      timezone: 'Asia/Yekaterinburg',
     },
   };
 }
@@ -72,7 +73,7 @@ describe('AnalyticsService', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 11, 18, 10, 0, 0));
+    vi.setSystemTime(new Date('2026-12-18T05:00:00Z'));
 
     analyticsRepository.findMasters.mockResolvedValue(MASTER_ROWS);
     analyticsRepository.countServices.mockResolvedValue(4);
@@ -125,6 +126,7 @@ describe('AnalyticsService', () => {
       mastersCount: 2,
       servicesCount: 4,
       bookingStepMinutes: 30,
+      timezone: 'Asia/Yekaterinburg',
     });
     expect(analyticsRepository.findBookings).toHaveBeenCalledWith(
       'salon-1',
