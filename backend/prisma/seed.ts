@@ -42,6 +42,11 @@ async function clearDemoData(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  const count = await prisma.billingPayment.count() +
+    await prisma.billingPromo.count() + await prisma.moduleSubscription.count();
+  if (count > 0) {
+    throw new Error('В базе есть данные оплаты. Демо-сид запустите в отдельной пустой базе.');
+  }
   await clearDemoData();
 
   const today = new Date();

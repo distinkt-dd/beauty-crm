@@ -49,6 +49,7 @@ cd backend && npm run prisma:seed
 | [`docs/integrations.md`](docs/integrations.md) | Каталог модулей и будущие интеграции |
 | [`docs/user-guide.md`](docs/user-guide.md) | Руководство владельца, мастера и клиента |
 | [`docs/mvp-todo.md`](docs/mvp-todo.md) | Что осталось до MVP и приоритеты |
+| [Подписки и тестовая ЮKassa](docs/billing.md) | Промоквота, срок действия и подключение магазина |
 | [`docs/plans/2026-12-16-beauty-salon-crm.md`](docs/plans/2026-12-16-beauty-salon-crm.md) | Исходный план и журнал прогресса |
 
 ## Проверки

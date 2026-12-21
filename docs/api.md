@@ -129,3 +129,10 @@
 - Ограничения: JPEG/PNG/WebP/GIF/AVIF, до 7 МБ, преобразование в WebP; лимиты количества: аватар — 1, витрина — 13, фото услуги — 3.
 
 См. также: [лимиты запросов API (HTTP 429)](rate-limits.md).
+
+Оплата модуля: владелец видит статус на GET /salons/current/billing,
+начинает или возобновляет оплату через POST /salons/current/billing/checkout
+и сверяет платёж через POST /salons/current/billing/payments/:paymentId/refresh.
+ЮKassa вызывает POST /billing/yookassa/webhook. При активном биллинге
+создание новой записи без подписки возвращает 403 в кабинете и публично.
+См. [подписки и тестовую ЮKassa](billing.md).

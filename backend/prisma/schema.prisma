@@ -85,6 +85,9 @@ model Salon {
   bookingWindows BookingWindow[]
   clientNotes    ClientNote[]
   auditEntries   AuditLog[]
+  subscriptions  ModuleSubscription[]
+  billingPayments BillingPayment[]
+  billingPromos BillingPromo[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -354,4 +357,49 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+enum BillingPaymentStatus {
+  PENDING
+  SUCCEEDED
+  CANCELED
+}
+
+model ModuleSubscription {
+  salonId    String   @map("salon_id")
+  moduleCode String   @map("module_code")
+  activeUntil DateTime @map("active_until")
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Restrict)
+
+  @@id([salonId, moduleCode])
+  @@map("module_subscriptions")
+}
+
+model BillingPayment {
+  id          String   @id @default(uuid())
+  salonId     String   @map("salon_id")
+  moduleCode  String   @map("module_code")
+  priceRub    Int      @map("price_rub")
+  providerId  String?  @unique @map("provider_id")
+  status      BillingPaymentStatus @default(PENDING)
+  createdAt   DateTime @default(now()) @map("created_at")
+  finalizedAt DateTime? @map("finalized_at")
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Restrict)
+
+  @@index([salonId, moduleCode, status])
+  @@map("billing_payments")
+}
+
+model BillingPromo {
+  moduleCode String  @map("module_code")
+  slot       Int
+  salonId    String  @map("salon_id")
+  confirmed  Boolean @default(false)
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Restrict)
+
+  @@id([moduleCode, slot])
+  @@unique([salonId, moduleCode])
+  @@map("billing_promos")
 }

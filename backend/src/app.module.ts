@@ -8,6 +8,7 @@ import { ApiRateGuard } from './common/guards/api-rate.guard.js';
 import { CsrfGuard } from './common/guards/csrf.guard.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { BillingModule } from './modules/billing/billing.module.js';
 import { BookingsModule } from './modules/bookings/bookings.module.js';
 import { ClientsModule } from './modules/clients/clients.module.js';
 import { ModulesModule } from './modules/modules/modules.module.js';
@@ -22,6 +23,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PrismaModule,
     AnalyticsModule,
     AuthModule,
+    BillingModule,
     BookingsModule,
     ClientsModule,
     ModulesModule,

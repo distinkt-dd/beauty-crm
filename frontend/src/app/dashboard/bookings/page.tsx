@@ -3,6 +3,7 @@ import { Suspense } from 'react'
 
 import { BookingsPanel } from '@/components/bookings/bookings-panel'
 import { Spinner } from '@/components/ui/spinner'
+import { getServerCanCreateBookings } from '@/lib/bookings/access.server'
 import { requireCompletedProfile } from '@/lib/profile/dal'
 
 export const metadata: Metadata = {
@@ -31,6 +32,7 @@ async function BookingsContent() {
 	return (
 		<BookingsPanel
 			role={role}
+			canCreateBookings={role === 'OWNER' ? await getServerCanCreateBookings() : undefined}
 			storageScope={`${profile.id}:${profile.salon?.id ?? profile.salon?.slug ?? 'salon'}`}
 		/>
 	)

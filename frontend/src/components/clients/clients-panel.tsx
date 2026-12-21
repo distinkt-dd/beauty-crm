@@ -168,9 +168,11 @@ function getPageItems(currentPage: number, totalPages: number): PageItem[] {
 
 export function ClientsPanel({
 	role,
+	canCreateBookings = true,
 	storageScope,
 }: {
 	role: ProfileRole
+	canCreateBookings?: boolean
 	storageScope: string
 }) {
 	const isOwner = role === 'OWNER'
@@ -289,7 +291,7 @@ export function ClientsPanel({
 	}
 
 	async function handleStartQuickBooking() {
-		if (!detail || quickBookingLoading || !isOwner) {
+		if (!detail || quickBookingLoading || !isOwner || !canCreateBookings) {
 			return
 		}
 		setQuickBookingLoading(true)
@@ -966,7 +968,7 @@ export function ClientsPanel({
 									</p>
 									<Button
 										type='button'
-										disabled={quickBookingLoading}
+										disabled={quickBookingLoading || !canCreateBookings}
 										onClick={() =>
 											void handleStartQuickBooking()
 										}
@@ -980,7 +982,7 @@ export function ClientsPanel({
 												className='size-4'
 											/>
 										)}
-										Новая запись
+										{canCreateBookings ? 'Новая запись' : 'Новые записи недоступны'}
 									</Button>
 								</div>
 							)}
