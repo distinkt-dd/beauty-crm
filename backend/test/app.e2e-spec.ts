@@ -217,7 +217,9 @@ describeDb('Beauty CRM MVP (isolated PostgreSQL)', () => {
         .post(publicPath + '/bookings')
         .send({ ...input, clientPhone: phone(6) }),
     ]);
-    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+    expect(
+      results.map((result) => result.status).sort((a, b) => a - b),
+    ).toEqual([201, 409]);
 
     const ownerList = await api()
       .get(salonApi + '/bookings')
