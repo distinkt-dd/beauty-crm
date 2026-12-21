@@ -63,15 +63,16 @@ import {
 	getMonthStart,
 	parseDateString,
 	toDateString,
-	type Booking,
 	type BookingSlotBooking,
 	type BookingWindow,
 } from '@/lib/bookings'
 import { resolveMediaUrl } from '@/lib/profile'
 import {
 	publicBookingApi,
+	parseBookingAccessCode,
 	publicBookingFormSchema,
-	publicPhoneSchema,
+	type PublicBooking,
+	type PublicBookingReceipt,
 	type PublicMasterShowcasePhoto,
 	type PublicSalon,
 	type PublicSchedule,
@@ -92,25 +93,6 @@ function parseMonthKeyValue(value: unknown): string | null {
 		: null
 }
 
-function parsePublicRescheduleTarget(value: unknown): Booking | null {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
-		return null
-	}
-	const record = value as Record<string, unknown>
-	if (
-		typeof record.id !== 'string' ||
-		typeof record.date !== 'string' ||
-		typeof record.startTime !== 'string' ||
-		typeof record.clientPhone !== 'string' ||
-		typeof record.serviceName !== 'string' ||
-		typeof record.masterName !== 'string' ||
-		typeof record.status !== 'string'
-	) {
-		return null
-	}
-	return record as unknown as Booking
-}
-
 type FormField =
 	| 'clientName'
 	| 'clientPhone'
@@ -123,7 +105,7 @@ type FormField =
 
 type FormFieldErrors = Partial<Record<FormField, string>>
 
-function sortAscending(items: Booking[]): Booking[] {
+function sortAscending(items: PublicBooking[]): PublicBooking[] {
 	return [...items].sort((a, b) => {
 		const dateCompare = a.date.localeCompare(b.date)
 		return dateCompare !== 0
@@ -132,7 +114,7 @@ function sortAscending(items: Booking[]): Booking[] {
 	})
 }
 
-function sortDescending(items: Booking[]): Booking[] {
+function sortDescending(items: PublicBooking[]): PublicBooking[] {
 	return [...items].sort((a, b) => {
 		const dateCompare = b.date.localeCompare(a.date)
 		return dateCompare !== 0
@@ -141,11 +123,11 @@ function sortDescending(items: Booking[]): Booking[] {
 	})
 }
 
-function isActiveBooking(booking: Booking): boolean {
+function isActiveBooking(booking: PublicBooking): boolean {
 	return booking.status === 'CREATED' || booking.status === 'CONFIRMED'
 }
 
-function isCurrentBooking(booking: Booking, today: string): boolean {
+function isCurrentBooking(booking: PublicBooking, today: string): boolean {
 	return isActiveBooking(booking) && booking.date >= today
 }
 
@@ -155,32 +137,30 @@ export function PublicBookingClient({ salon }: { salon: PublicSalon }) {
 		'',
 		{ parse: parseStringValue },
 	)
-	const [bookings, setBookings] = useState<Booking[]>([])
+	const [accessInput, setAccessInput] = useState('')
+	const [loadedCode, setLoadedCode] = useState('')
+	const [receipt, setReceipt] = useState<PublicBookingReceipt | null>(null)
+	const [bookings, setBookings] = useState<PublicBooking[]>([])
 	const [bookingsLoading, setBookingsLoading] = useState(false)
 	const [bookingsLoaded, setBookingsLoaded] = useState(false)
 	const [bookingsError, setBookingsError] = useState<string | null>(null)
 	const [scheduleVersion, setScheduleVersion] = useState(0)
 
-	async function loadBookings(rawPhone: string) {
-		const parsedPhone = publicPhoneSchema.safeParse(rawPhone)
-		if (!parsedPhone.success) {
-			setBookingsError(
-				parsedPhone.error.issues[0]?.message ?? 'Укажите телефон!',
-			)
+	async function loadBookings(code: string) {
+		if (!parseBookingAccessCode(code)) {
+			setBookingsError('Введите код, полученный при записи.')
+			setLoadedCode('')
 			setBookings([])
 			setBookingsLoaded(false)
 			return
 		}
-		const normalizedPhone = parsedPhone.data
-		setPhone(normalizedPhone)
 		setBookingsLoading(true)
 		setBookingsError(null)
+		setLoadedCode('')
 		try {
-			const loaded = await publicBookingApi.getBookings(
-				salon.slug,
-				normalizedPhone,
-			)
-			setBookings(loaded)
+			const loaded = await publicBookingApi.getBooking(salon.slug, code)
+			setBookings([loaded])
+			setLoadedCode(code.trim())
 			setBookingsLoaded(true)
 		} catch (error) {
 			setBookingsError(getBookingsErrorMessage(error))
@@ -190,27 +170,18 @@ export function PublicBookingClient({ salon }: { salon: PublicSalon }) {
 			setBookingsLoading(false)
 		}
 	}
-
-	function handleBookingChanged(updated?: Booking) {
-		if (updated) {
-			setBookings(current =>
-				current.some(item => item.id === updated.id)
-					? current.map(item =>
-							item.id === updated.id ? updated : item,
-						)
-					: [...current, updated],
-			)
-		}
+	function handleBookingChanged(updated?: PublicBooking) {
+		if (updated) setBookings(current => current.map(item => item.id === updated.id ? updated : item))
 		setScheduleVersion(version => version + 1)
-		if (phone) {
-			void loadBookings(phone)
-		}
 	}
-
-	function handleBookingCreated(saved: Booking) {
-		setPhone(saved.clientPhone)
+	function handleBookingCreated(saved: PublicBookingReceipt) {
+		setReceipt(saved)
+		setAccessInput(saved.accessCode)
+		setLoadedCode(saved.accessCode)
+		setBookings([saved])
+		setBookingsError(null)
+		setBookingsLoaded(true)
 		setScheduleVersion(version => version + 1)
-		void loadBookings(saved.clientPhone)
 	}
 
 	return (
@@ -249,14 +220,17 @@ export function PublicBookingClient({ salon }: { salon: PublicSalon }) {
 				/>
 
 				<ClientBookingsPanel
-					salon={salon}
-					phone={phone}
-					onPhoneChange={setPhone}
+										key={loadedCode}
+										salon={salon}
+										accessInput={accessInput}
+										onAccessInputChange={setAccessInput}
+										accessCode={loadedCode}
+										receipt={receipt}
 					bookings={bookings}
 					loading={bookingsLoading}
 					loaded={bookingsLoaded}
 					error={bookingsError}
-					onSearch={() => void loadBookings(phone)}
+					onSearch={() => void loadBookings(accessInput)}
 					onChanged={handleBookingChanged}
 				/>
 			</main>
@@ -280,7 +254,7 @@ function PublicBookingForm({
 	phone: string
 	onPhoneChange: (value: string) => void
 	scheduleVersion: number
-	onCreated: (booking: Booking) => void
+	onCreated: (booking: PublicBookingReceipt) => void
 }) {
 	const draftKey = (field: string) =>
 		buildStorageKey('public-booking', salon.slug, 'form', field)
@@ -889,8 +863,10 @@ function MasterShowcaseSlider({
 
 function ClientBookingsPanel({
 	salon,
-	phone,
-	onPhoneChange,
+	accessInput,
+	onAccessInputChange,
+	accessCode,
+	receipt,
 	bookings,
 	loading,
 	loaded,
@@ -899,23 +875,19 @@ function ClientBookingsPanel({
 	onChanged,
 }: {
 	salon: PublicSalon
-	phone: string
-	onPhoneChange: (value: string) => void
-	bookings: Booking[]
+	accessInput: string
+	onAccessInputChange: (value: string) => void
+	accessCode: string
+	receipt: PublicBookingReceipt | null
+	bookings: PublicBooking[]
 	loading: boolean
 	loaded: boolean
 	error: string | null
 	onSearch: () => void
-	onChanged: (updated?: Booking) => void
+	onChanged: (updated?: PublicBooking) => void
 }) {
-	const [cancelTarget, setCancelTarget] = useState<Booking | null>(null)
-	const [rescheduleTarget, setRescheduleTarget] = usePersistentState<
-		Booking | null
-	>(
-		buildStorageKey('public-booking', salon.slug, 'reschedule-target'),
-		null,
-		{ parse: parsePublicRescheduleTarget },
-	)
+	const [cancelTarget, setCancelTarget] = useState<PublicBooking | null>(null)
+	const [rescheduleTarget, setRescheduleTarget] = useState<PublicBooking | null>(null)
 	const [actionError, setActionError] = useState<string | null>(null)
 	const today = toDateString(new Date())
 	const currentBookings = sortAscending(
@@ -925,14 +897,13 @@ function ClientBookingsPanel({
 		bookings.filter(booking => !isCurrentBooking(booking, today)),
 	)
 
-	async function handleCancel(booking: Booking) {
+	async function handleCancel(booking: PublicBooking) {
 		setActionError(null)
 		try {
 			const updated = await publicBookingApi.updateBooking(
 				salon.slug,
-				booking.id,
+				accessCode,
 				{
-					clientPhone: phone,
 					status: 'CANCELLED',
 				},
 			)
@@ -963,14 +934,21 @@ function ClientBookingsPanel({
 							aria-hidden='true'
 							className='size-4 text-primary'
 						/>
-						Мои записи
+						Управление записью
 					</CardTitle>
 					<CardDescription>
-						Введите телефон, чтобы увидеть текущие и последние
-						записи, перенести или отменить их.
+						Введите код, полученный при бронировании, чтобы посмотреть, перенести или отменить запись.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className='flex flex-col gap-4'>
+										{receipt && (
+												<div className='rounded-lg border border-border p-3 text-sm'>
+														<p>Сохраните код. Он действует до {new Date(receipt.accessExpiresAt).toLocaleString('ru-RU')}. Не передавайте его другим.</p>
+														<label htmlFor='public-booking-receipt' className='sr-only'>Ваш код доступа</label>
+														<Input id='public-booking-receipt' readOnly value={receipt.accessCode} onFocus={event => event.currentTarget.select()} />
+														<p>Если код потерян или истёк, обратитесь в салон.</p>
+												</div>
+										)}
 					<form
 						onSubmit={event => {
 							event.preventDefault()
@@ -979,15 +957,16 @@ function ClientBookingsPanel({
 						className='flex flex-col gap-2 sm:flex-row'
 					>
 						<Input
-							id='public-lookup-phone'
-							type='tel'
-							autoComplete='tel'
-							placeholder='+7 999 123-45-67'
-							aria-label='Телефон для поиска записей'
+							id='public-access-code'
+														type='password'
+														autoComplete='off'
+														maxLength={90}
+														placeholder='Код доступа к записи'
+														aria-label='Код доступа к записи'
 							className='h-10 min-w-0 flex-1 rounded-lg px-3.5 text-sm'
-							value={phone}
+							value={accessInput}
 							onChange={event =>
-								onPhoneChange(event.target.value)
+								onAccessInputChange(event.target.value)
 							}
 						/>
 						<Button
@@ -1020,13 +999,11 @@ function ClientBookingsPanel({
 						</div>
 					) : !loaded ? (
 						<p className='rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground'>
-							Здесь появятся ваши записи после поиска по
-							телефону.
+							Здесь появится запись после ввода кода.
 						</p>
 					) : bookings.length === 0 ? (
 						<p className='rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground'>
-							Записей с этим телефоном в салоне «{salon.name}»
-							пока нет.
+							Запись не найдена.
 						</p>
 					) : null}
 				</CardContent>
@@ -1094,7 +1071,7 @@ function ClientBookingsPanel({
 				<PublicRescheduleDialog
 					salon={salon}
 					booking={rescheduleTarget}
-					phone={phone}
+					accessCode={accessCode}
 					onClose={() => setRescheduleTarget(null)}
 					onSaved={updated => {
 						onChanged(updated)
@@ -1111,7 +1088,7 @@ function BookingCard({
 	onReschedule,
 	onCancel,
 }: {
-	booking: Booking
+	booking: PublicBooking
 	current?: boolean
 	onReschedule?: () => void
 	onCancel?: () => void
@@ -1155,11 +1132,6 @@ function BookingCard({
 					<p className='text-muted-foreground'>
 						Мастер: {booking.masterName}
 					</p>
-					{booking.wishes ? (
-						<p className='text-xs whitespace-pre-line text-muted-foreground'>
-							Пожелания: {booking.wishes}
-						</p>
-					) : null}
 				</div>
 				{current && (onReschedule || onCancel) && (
 					<div className='flex flex-wrap gap-2 border-t border-border/70 pt-3'>
@@ -1203,15 +1175,15 @@ function BookingCard({
 function PublicRescheduleDialog({
 	salon,
 	booking,
-	phone,
+	accessCode,
 	onClose,
 	onSaved,
 }: {
 	salon: PublicSalon
-	booking: Booking
-	phone: string
+	booking: PublicBooking
+	accessCode: string
 	onClose: () => void
-	onSaved: (booking: Booking) => void
+	onSaved: (booking: PublicBooking) => void
 }) {
 	const draftKey = (field: string) =>
 		buildStorageKey(
@@ -1304,9 +1276,8 @@ function PublicRescheduleDialog({
 		try {
 			const updated = await publicBookingApi.updateBooking(
 				salon.slug,
-				booking.id,
+				accessCode,
 				{
-					clientPhone: phone,
 					masterId: booking.masterId ?? undefined,
 					date,
 					startTime,

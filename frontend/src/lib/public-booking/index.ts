@@ -1,6 +1,7 @@
 export {
 	createPublicBookingApi,
 	publicBookingApi,
+	parseBookingAccessCode,
 } from './client'
 export {
 	normalizePhone,
@@ -12,6 +13,7 @@ export {
 export type {
 	CreatePublicBookingPayload,
 	PublicBooking,
+	PublicBookingReceipt,
 	PublicMasterShowcasePhoto,
 	PublicSalon,
 	PublicSalonMaster,

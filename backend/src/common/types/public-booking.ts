@@ -34,4 +34,20 @@ export type TPublicSchedule = {
   bookings: TPublicBookingSlot[];
 };
 
-export type TPublicBooking = TBooking;
+export type TPublicBooking = Pick<
+  TBooking,
+  | 'id'
+  | 'serviceId'
+  | 'serviceName'
+  | 'servicePrice'
+  | 'masterId'
+  | 'masterName'
+  | 'date'
+  | 'startTime'
+  | 'status'
+>;
+
+export type TPublicBookingReceipt = TPublicBooking & {
+  accessCode: string;
+  accessExpiresAt: Date;
+};

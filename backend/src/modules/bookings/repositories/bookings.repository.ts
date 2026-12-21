@@ -153,6 +153,8 @@ export type TBookingCreateData = {
   startTime: string;
   wishes: string | null;
   status: BookingStatus;
+  publicAccessTokenHash?: string;
+  publicAccessExpiresAt?: Date;
 };
 
 export type TBookingUpdateData = {
@@ -245,7 +247,7 @@ export class BookingsRepository {
       services: salon.services,
       masters: salon.memberships.map((membership) => ({
         id: membership.id,
-        name: membership.user.name ?? membership.user.email,
+        name: membership.user.name ?? 'Мастер',
         showcasePhotos: membership.user.showcasePhotos,
       })),
     };
@@ -280,20 +282,15 @@ export class BookingsRepository {
     ]);
 
     return {
-      windows: windows.map(toBookingWindow),
+      windows: windows.map((row) => ({ ...toBookingWindow(row), masterName: row.master.user.name ?? 'Мастер' })),
       bookings,
     };
   }
 
-  async findBookingsByPhone(
-    salonId: string,
-    clientPhone: string,
-  ): Promise<TBooking[]> {
-    return this.prismaService.booking.findMany({
-      where: { salonId, clientPhone },
+  async findBookingWithPublicAccess(slug: string, bookingId: string, tokenHash: string, now: Date): Promise<TBooking | null> {
+    return this.prismaService.booking.findFirst({
+      where: { id: bookingId, salon: { slug }, publicAccessTokenHash: tokenHash, publicAccessExpiresAt: { gt: now } },
       select: BOOKING_SELECT,
-      orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
-      take: 50,
     });
   }
 

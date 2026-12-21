@@ -277,6 +277,9 @@ model Booking {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  publicAccessTokenHash String? @map("public_access_token_hash")
+  publicAccessExpiresAt DateTime? @map("public_access_expires_at")
+
   @@index([salonId, date])
   @@index([masterId, date])
   @@map("bookings")

@@ -97,13 +97,15 @@
 
 ### 6.2. Публичные эндпоинты (`/public/salons/:slug`)
 
+Код действует 7 дней и открывает только свою запись в этом салоне. Не передавайте код в URL, логи или аналитику; не храните его в браузере автоматически. В ответах просмотра и изменения нет телефона, имени, почты или пожеланий клиента. Неверный или просроченный доступ возвращает единый `404`; телефоны и существование записей не раскрываются. Для ранее созданных записей и восстановления после потери кода нужно обратиться в салон. Создание, просмотр и изменения ограничены по IP; на создание также действует лимит по нормализованному телефону. Превышение даёт `429` с `Retry-After`. Лимиты приложения рассчитаны на один процесс API, а при масштабировании нужен общий лимитер.
+
 | Метод | Путь | Описание |
 |---|---|---|
 | GET | `/public/salons/:slug` | Публичные данные салона: услуги с фото, мастера с витриной, `bookingStepMinutes`. |
 | GET | `/public/salons/:slug/schedule?masterId=` | Окна и активные слоты записей (`windows`, `bookings`, `stepMinutes`). |
-| GET | `/public/salons/:slug/bookings?phone=+7XXXXXXXXXX` | До 50 последних записей клиента по телефону (для панели «Мои записи»). |
-| POST | `/public/salons/:slug/bookings` | Создать запись: `clientName`, `clientPhone`, `clientEmail?`, `serviceId`, `masterId`, `date`, `startTime`, `wishes?`. Проверки: окно, слот, не в прошлом, гонка слота → `409`. |
-| PATCH | `/public/salons/:slug/bookings/:bookingId` | Клиент по `clientPhone` (в теле) может отменить активную запись (`status: CANCELLED`) или перенести (`date`, `startTime`, `masterId?`) на свободное время не в прошлом. |
+| GET | `/public/salons/:slug/bookings/:bookingId` | Просмотр одной записи с `Authorization: Bearer <secret>`. Поиск по телефону отключён. |
+| POST | `/public/salons/:slug/bookings` | Создать запись: `clientName`, `clientPhone`, `clientEmail?`, `serviceId`, `masterId`, `date`, `startTime`, `wishes?`. Проверки: окно, слот, не в прошлом, гонка слота → `409`. Возвращает данные записи и однократно выдаёт `accessCode` (`bookingId.secret`) и `accessExpiresAt`. |
+| PATCH | `/public/salons/:slug/bookings/:bookingId` | Клиент с `Authorization: Bearer <secret>` может отменить активную запись (`status: CANCELLED`) или перенести (`date`, `startTime`, `masterId?`) на свободное время не в прошлом. |
 
 ## 7. Клиенты
 

@@ -15,6 +15,7 @@ import {
 import type {
 	CreatePublicBookingPayload,
 	PublicBooking,
+	PublicBookingReceipt,
 	PublicSalon,
 	PublicSchedule,
 	UpdatePublicBookingPayload,
@@ -92,10 +93,6 @@ const publicScheduleSchema = z.object({
 
 const publicBookingSchema = z.object({
 	id: z.string().min(1),
-	salonId: z.string().min(1),
-	clientName: z.string().min(1),
-	clientPhone: z.string().min(1),
-	clientEmail: z.string().nullable(),
 	serviceId: z.string().nullable(),
 	serviceName: z.string().min(1),
 	servicePrice: z.number().int(),
@@ -103,10 +100,7 @@ const publicBookingSchema = z.object({
 	masterName: z.string().min(1),
 	date: z.string().min(1),
 	startTime: z.string().min(1),
-	wishes: z.string().nullable(),
 	status: bookingStatusSchema,
-	createdAt: timestampSchema,
-	updatedAt: timestampSchema,
 })
 
 function parseSchema<T>(
@@ -133,8 +127,8 @@ export const validatePublicSchedule: Validator<PublicSchedule> = value =>
 export const validatePublicBooking: Validator<PublicBooking> = value =>
 	parseSchema(publicBookingSchema, value, 'response')
 
-export const validatePublicBookings: Validator<PublicBooking[]> = value =>
-	parseSchema(z.array(publicBookingSchema), value, 'response')
+export const validatePublicBookingReceipt: Validator<PublicBookingReceipt> = value =>
+	parseSchema(publicBookingSchema.extend({ accessCode: z.string().length(80), accessExpiresAt: timestampSchema }), value, 'response')
 
 export const parseCreatePublicBookingBody: Validator<
 	CreatePublicBookingPayload
