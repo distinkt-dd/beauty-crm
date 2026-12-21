@@ -14,6 +14,7 @@ import { SalonRole } from '../../generated/prisma/client.js';
 import {
   isDateTimeInPast,
   isTimeAlignedToStep,
+  normalizeSalonTimezone,
 } from './booking-time.js';
 import { CreateBookingWindowDto } from './dto/create-booking-window.dto.js';
 import { UpdateBookingWindowLimitsDto } from './dto/update-booking-window-limits.dto.js';
@@ -123,7 +124,7 @@ export class BookingWindowsService {
       );
     }
 
-    if (isDateTimeInPast(dto.date, dto.startTime)) {
+    if (isDateTimeInPast(dto.date, dto.startTime, membership.salon.timezone)) {
       throw new BadRequestException(
         'Нельзя добавить окно на прошедшее время!',
       );
@@ -196,7 +197,7 @@ export class BookingWindowsService {
       date: dto.date,
       startTime: dto.startTime,
       endTime: dto.endTime,
-    });
+    }, userId);
   }
 
   async deleteBookingWindow(
@@ -246,6 +247,7 @@ export class BookingWindowsService {
     const deleted = await this.bookingsRepository.deleteBookingWindow(
       membership.salonId,
       window.id,
+      userId,
     );
     if (!deleted) {
       throw new NotFoundException('Окно записи не найдено!');
@@ -264,6 +266,7 @@ export class BookingWindowsService {
       globalMin: membership.salon.minBookingWindowsPerMonth,
       globalMax: membership.salon.maxBookingWindowsPerMonth,
       bookingStepMinutes: membership.salon.bookingStepMinutes,
+      timezone: membership.salon.timezone,
       masters: masters.map(toMasterLimits),
     };
   }
@@ -296,15 +299,22 @@ export class BookingWindowsService {
       }
     }
 
+    const timezone = dto.timezone === undefined ? undefined : normalizeSalonTimezone(dto.timezone);
+    if (timezone === null) {
+      throw new BadRequestException('Укажите действительный часовой пояс IANA, например Asia/Yekaterinburg!');
+    }
+
     await this.bookingsRepository.updateSalonWindowLimits(
       membership.salonId,
       {
         minBookingWindowsPerMonth: dto.minWindowsPerMonth,
         maxBookingWindowsPerMonth: dto.maxWindowsPerMonth,
+        ...(timezone !== undefined ? { timezone } : {}),
         ...(dto.bookingStepMinutes !== undefined
           ? { bookingStepMinutes: dto.bookingStepMinutes }
           : {}),
       },
+      userId,
     );
     return this.getBookingWindowLimits(userId);
   }
@@ -352,7 +362,7 @@ export class BookingWindowsService {
     await this.bookingsRepository.updateMasterWindowLimits(master.id, {
       minBookingWindowsPerMonth: nextMin,
       maxBookingWindowsPerMonth: nextMax,
-    });
+    }, membership.salonId, userId);
     return this.getBookingWindowLimits(userId);
   }
 

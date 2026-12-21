@@ -144,6 +144,7 @@ describe('SalonsService', () => {
       expect(salonsRepository.updateMasterUser).toHaveBeenCalledWith(
         MASTER.userId,
         { name: 'Анна Петрова', phone: '+79991112233' },
+        { salonId: OWNER_SALON.id, masterId: MASTER.id, actorUserId: 'user-owner' },
       );
     });
 
@@ -165,6 +166,7 @@ describe('SalonsService', () => {
       expect(salonsRepository.updateMasterUser).toHaveBeenCalledWith(
         MASTER.userId,
         { name: 'Анна Петрова' },
+        { salonId: OWNER_SALON.id, masterId: MASTER.id, actorUserId: 'user-owner' },
       );
     });
 
@@ -183,6 +185,7 @@ describe('SalonsService', () => {
       expect(salonsRepository.updateMasterUser).toHaveBeenCalledWith(
         MASTER.userId,
         { phone: MASTER.user.phone },
+        { salonId: OWNER_SALON.id, masterId: MASTER.id, actorUserId: 'user-owner' },
       );
     });
 
@@ -242,6 +245,7 @@ describe('SalonsService', () => {
       expect(salonsRepository.deleteMaster).toHaveBeenCalledWith(
         OWNER_SALON.id,
         MASTER.id,
+        'user-owner',
       );
     });
 
@@ -290,6 +294,7 @@ describe('SalonsService', () => {
       expect(salonsRepository.deleteInvitation).toHaveBeenCalledWith(
         OWNER_SALON.id,
         INVITATION.id,
+        'user-owner',
       );
     });
 

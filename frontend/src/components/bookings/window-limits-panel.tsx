@@ -51,6 +51,7 @@ type GlobalLimitsDraft = {
 	globalMin: string
 	globalMax: string
 	globalStep: string
+	timezone: string
 }
 
 function parseStringValue(value: unknown): string | null {
@@ -306,6 +307,7 @@ export function WindowLimitsPanel({
 		globalMin: String(limits.globalMin),
 		globalMax: String(limits.globalMax),
 		globalStep: String(limits.bookingStepMinutes),
+		timezone: limits.timezone,
 	})
 	const [globalDraft, setGlobalDraft] = usePersistentState<GlobalLimitsDraft>(
 		buildStorageKey(
@@ -320,11 +322,13 @@ export function WindowLimitsPanel({
 				parsePersistedRecord(value, createGlobalDraft()),
 		},
 	)
-	const { globalMin, globalMax, globalStep } = globalDraft
+	const { globalMin, globalMax, globalStep, timezone } = globalDraft
 	const setGlobalMin = (value: string) =>
 		setGlobalDraft(current => ({ ...current, globalMin: value }))
 	const setGlobalMax = (value: string) =>
 		setGlobalDraft(current => ({ ...current, globalMax: value }))
+	const setTimezone = (value: string) =>
+		setGlobalDraft(current => ({ ...current, timezone: value }))
 	const setGlobalStep = (value: string) =>
 		setGlobalDraft(current => ({ ...current, globalStep: value }))
 	const [globalError, setGlobalError] = useState<string | null>(null)
@@ -356,6 +360,10 @@ export function WindowLimitsPanel({
 		const parsedMin = parseLimitInput(globalMin)
 		const parsedMax = parseLimitInput(globalMax)
 		const parsedStep = parseStepInput(globalStep)
+		if (!timezone.trim()) {
+			setGlobalError('Укажите часовой пояс в формате IANA, например Asia/Yekaterinburg.')
+			return
+		}
 		if (
 			parsedMin === 'invalid' ||
 			parsedMax === 'invalid' ||
@@ -387,10 +395,12 @@ export function WindowLimitsPanel({
 				minWindowsPerMonth: parsedMin,
 				maxWindowsPerMonth: parsedMax,
 				bookingStepMinutes: parsedStep,
+				timezone: timezone.trim(),
 			})
 			setGlobalMin(String(updated.globalMin))
 			setGlobalMax(String(updated.globalMax))
 			setGlobalStep(String(updated.bookingStepMinutes))
+			setTimezone(updated.timezone)
 			toast.add({
 				title: 'Параметры записи обновлены',
 				description: `От ${updated.globalMin} до ${updated.globalMax} окон в месяц, шаг записи — ${updated.bookingStepMinutes} мин.`,
@@ -483,6 +493,20 @@ export function WindowLimitsPanel({
 									value={globalStep}
 									onChange={event => {
 										setGlobalStep(event.target.value)
+										setGlobalError(null)
+									}}
+								/>
+							</Field>
+							<Field className='min-w-0'>
+								<FieldLabel htmlFor='salon-timezone'>Часовой пояс салона</FieldLabel>
+								<Input
+									id='salon-timezone'
+									name='timezone'
+									value={timezone}
+									maxLength={100}
+									placeholder='Asia/Yekaterinburg'
+									onChange={event => {
+										setTimezone(event.target.value)
 										setGlobalError(null)
 									}}
 								/>

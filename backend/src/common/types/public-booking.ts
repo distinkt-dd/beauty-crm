@@ -16,6 +16,7 @@ export type TPublicSalon = {
   name: string;
   slug: string;
   bookingStepMinutes: number;
+  timezone: string;
   services: TService[];
   masters: TPublicSalonMaster[];
 };
@@ -25,11 +26,13 @@ export type TPublicBookingSlot = {
   masterId: string | null;
   date: string;
   startTime: string;
+  serviceDurationMinutes: number;
   status: BookingStatus;
 };
 
 export type TPublicSchedule = {
   stepMinutes: number;
+  timezone: string;
   windows: TBookingWindow[];
   bookings: TPublicBookingSlot[];
 };
@@ -40,6 +43,7 @@ export type TPublicBooking = Pick<
   | 'serviceId'
   | 'serviceName'
   | 'servicePrice'
+  | 'serviceDurationMinutes'
   | 'masterId'
   | 'masterName'
   | 'date'

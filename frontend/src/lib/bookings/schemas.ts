@@ -208,6 +208,7 @@ export const updateGlobalWindowLimitsSchema = z
 	})
 	.and(
 		z.object({
+			timezone: z.string().trim().min(1).max(100).optional(),
 			bookingStepMinutes: z
 				.number({ error: 'Шаг записи должен быть числом!' })
 				.int({ error: 'Шаг записи должен быть целым числом!' })

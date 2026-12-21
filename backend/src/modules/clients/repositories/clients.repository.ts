@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { writeAudit } from '../../../common/audit.js';
 import {
   BookingStatus,
   Prisma,
@@ -100,7 +101,7 @@ export class ClientsRepository {
   async findClientNote(
     salonId: string,
     clientPhone: string,
-  ): Promise<{ notes: string | null } | null> {
+  ): Promise<{ id: string; notes: string | null } | null> {
     return this.prismaService.clientNote.findUnique({
       where: {
         salonId_clientPhone: {
@@ -108,29 +109,28 @@ export class ClientsRepository {
           clientPhone,
         },
       },
-      select: { notes: true },
+      select: { id: true, notes: true },
     });
+  }
+
+  async recordNoteRead(salonId: string, userId: string, noteId?: string): Promise<void> {
+    await writeAudit(this.prismaService, salonId, userId, 'CLIENT_NOTES_READ', noteId);
   }
 
   async upsertClientNote(
     salonId: string,
     clientPhone: string,
     notes: string | null,
-  ): Promise<{ notes: string | null }> {
-    return this.prismaService.clientNote.upsert({
-      where: {
-        salonId_clientPhone: {
-          salonId,
-          clientPhone,
-        },
-      },
-      create: {
-        salonId,
-        clientPhone,
-        notes,
-      },
-      update: { notes },
-      select: { notes: true },
+    userId: string,
+  ): Promise<void> {
+    await this.prismaService.$transaction(async (tx) => {
+      const note = await tx.clientNote.upsert({
+        where: { salonId_clientPhone: { salonId, clientPhone } },
+        create: { salonId, clientPhone, notes },
+        update: { notes },
+        select: { id: true },
+      });
+      await writeAudit(tx, salonId, userId, 'CLIENT_NOTES_UPDATED', note.id);
     });
   }
 }

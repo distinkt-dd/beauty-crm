@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { writeAudit } from '../../../common/audit.js';
 import type {
   TProfileInvitation,
   TProfileJoinRequest,
@@ -344,13 +345,15 @@ export class ProfileRepository {
         },
         select: { id: true },
       });
-      await tx.salonMembership.create({
+      const master = await tx.salonMembership.create({
         data: {
           salonId: params.salonId,
           userId: params.userId,
           role: SalonRole.MASTER,
         },
+        select: { id: true },
       });
+      await writeAudit(tx, params.salonId, params.userId, 'MASTER_ADDED', master.id);
       await tx.salonJoinRequest.updateMany({
         where: {
           userId: params.userId,
@@ -398,13 +401,15 @@ export class ProfileRepository {
         return false;
       }
 
-      await tx.salonMembership.create({
+      const master = await tx.salonMembership.create({
         data: {
           salonId,
           userId,
           role: SalonRole.MASTER,
         },
+        select: { id: true },
       });
+      await writeAudit(tx, salonId, userId, 'MASTER_ADDED', master.id);
       await tx.salonJoinRequest.updateMany({
         where: {
           userId,

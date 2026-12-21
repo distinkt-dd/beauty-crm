@@ -22,12 +22,14 @@ export type PublicSalon = {
 	name: string
 	slug: string
 	bookingStepMinutes: number
+	timezone: string
 	services: Service[]
 	masters: PublicSalonMaster[]
 }
 
 export type PublicSchedule = {
 	stepMinutes: number
+	timezone: string
 	windows: BookingWindow[]
 	bookings: BookingSlotBooking[]
 }
@@ -50,6 +52,6 @@ export type UpdatePublicBookingPayload = {
 	status?: Extract<BookingStatus, 'CANCELLED'>
 }
 
-export type PublicBooking = Pick<Booking, 'id' | 'serviceId' | 'serviceName' | 'servicePrice' | 'masterId' | 'masterName' | 'date' | 'startTime' | 'status'>
+export type PublicBooking = Pick<Booking, 'id' | 'serviceId' | 'serviceName' | 'servicePrice' | 'serviceDurationMinutes' | 'masterId' | 'masterName' | 'date' | 'startTime' | 'status'>
 
 export type PublicBookingReceipt = PublicBooking & { accessCode: string; accessExpiresAt: string }

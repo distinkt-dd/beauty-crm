@@ -1,3 +1,5 @@
+export { DEFAULT_SALON_TIMEZONE, getSalonDateTime } from './salon-time'
+
 export {
 	BOOKING_SLOT_PERIODS,
 	getAvailableTimesForDate,

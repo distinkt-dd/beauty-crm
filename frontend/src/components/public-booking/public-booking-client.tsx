@@ -59,10 +59,10 @@ import {
 	formatTime,
 	getBookingsErrorMessage,
 	getFirstAvailableDate,
+	getSalonDateTime,
 	getMonthKey,
 	getMonthStart,
 	parseDateString,
-	toDateString,
 	type BookingSlotBooking,
 	type BookingWindow,
 } from '@/lib/bookings'
@@ -298,6 +298,7 @@ function PublicBookingForm({
 	const [windows, setWindows] = useState<BookingWindow[]>([])
 	const [bookedSlots, setBookedSlots] = useState<BookingSlotBooking[]>([])
 	const [stepMinutes, setStepMinutes] = useState(salon.bookingStepMinutes)
+	const [timezone, setTimezone] = useState(salon.timezone)
 	const [scheduleLoading, setScheduleLoading] = useState(false)
 	const [scheduleError, setScheduleError] = useState<string | null>(null)
 	const [fieldErrors, setFieldErrors] = useState<FormFieldErrors>({})
@@ -311,7 +312,7 @@ function PublicBookingForm({
 
 	const serviceItems = salon.services.map(service => ({
 		value: service.id,
-		label: `${service.name} — ${formatBookingPrice(service.price)}`,
+		label: `${service.name} — ${formatBookingPrice(service.price)} · ${service.durationMinutes} мин`,
 	}))
 	const masterItems = salon.masters.map(master => ({
 		value: master.id,
@@ -340,12 +341,15 @@ function PublicBookingForm({
 				setWindows(schedule.windows)
 				setBookedSlots(schedule.bookings)
 				setStepMinutes(schedule.stepMinutes)
+				setTimezone(schedule.timezone)
 				if (!dateRef.current) {
 					const firstDate = getFirstAvailableDate({
 						windows: schedule.windows,
 						bookings: schedule.bookings,
 						masterId,
-						fromDate: toDateString(new Date()),
+						fromDate: getSalonDateTime(new Date(), schedule.timezone).date,
+						timezone: schedule.timezone,
+						durationMinutes: selectedService?.durationMinutes,
 						stepMinutes: schedule.stepMinutes,
 					})
 					if (firstDate) {
@@ -367,7 +371,7 @@ function PublicBookingForm({
 		return () => {
 			cancelled = true
 		}
-	}, [masterId, salon.slug, scheduleVersion, setDate, setMonthKey])
+	}, [masterId, salon.slug, scheduleVersion, setDate, setMonthKey, selectedService?.durationMinutes])
 
 	function handleMasterChange(value: string) {
 		setMasterId(value)
@@ -595,6 +599,7 @@ function PublicBookingForm({
 									onValueChange={value => {
 										if (typeof value === 'string') {
 											setServiceId(value)
+											if (serviceId !== value) setStartTime('')
 											setFieldErrors(current => ({
 												...current,
 												serviceId: undefined,
@@ -714,6 +719,8 @@ function PublicBookingForm({
 						windows={windows}
 						bookings={bookedSlots}
 						stepMinutes={stepMinutes}
+						timezone={timezone}
+						durationMinutes={selectedService?.durationMinutes}
 						currentBooking={null}
 						loading={scheduleLoading}
 						errorMessage={scheduleError}
@@ -889,7 +896,7 @@ function ClientBookingsPanel({
 	const [cancelTarget, setCancelTarget] = useState<PublicBooking | null>(null)
 	const [rescheduleTarget, setRescheduleTarget] = useState<PublicBooking | null>(null)
 	const [actionError, setActionError] = useState<string | null>(null)
-	const today = toDateString(new Date())
+	const today = getSalonDateTime(new Date(), salon.timezone).date
 	const currentBookings = sortAscending(
 		bookings.filter(booking => isCurrentBooking(booking, today)),
 	)
@@ -1217,6 +1224,7 @@ function PublicRescheduleDialog({
 	const [windows, setWindows] = useState<BookingWindow[]>([])
 	const [bookedSlots, setBookedSlots] = useState<BookingSlotBooking[]>([])
 	const [stepMinutes, setStepMinutes] = useState(salon.bookingStepMinutes)
+	const [timezone, setTimezone] = useState(salon.timezone)
 	const [loading, setLoading] = useState(Boolean(booking.masterId))
 	const [loadError, setLoadError] = useState<string | null>(null)
 	const [submitError, setSubmitError] = useState<string | null>(null)
@@ -1242,6 +1250,7 @@ function PublicRescheduleDialog({
 				setWindows(schedule.windows)
 				setBookedSlots(schedule.bookings)
 				setStepMinutes(schedule.stepMinutes)
+				setTimezone(schedule.timezone)
 			} catch (error) {
 				if (!cancelled) {
 					setLoadError(getBookingsErrorMessage(error))
@@ -1332,6 +1341,8 @@ function PublicRescheduleDialog({
 							windows={windows}
 							bookings={bookedSlots}
 							stepMinutes={stepMinutes}
+							timezone={timezone}
+							durationMinutes={booking.serviceDurationMinutes}
 							currentBooking={booking}
 							loading={loading}
 							errorMessage={loading ? null : loadError}

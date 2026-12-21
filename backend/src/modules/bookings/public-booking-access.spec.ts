@@ -21,6 +21,7 @@ const row: TBooking = {
   serviceId: 'service-test',
   serviceName: 'Test service',
   servicePrice: 500,
+  serviceDurationMinutes: 45,
   masterId: 'master-test',
   masterName: 'master@example.test',
   date: '2099-01-01',

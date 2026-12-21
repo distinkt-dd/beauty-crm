@@ -16,6 +16,7 @@ import {
 import { toast } from '@/components/ui/toast'
 import {
 	bookingsApi,
+	DEFAULT_SALON_TIMEZONE,
 	formatBookingDate,
 	formatTime,
 	getBookingsErrorMessage,
@@ -66,6 +67,7 @@ export function BookingRescheduleDialog({
 	const monthDate = getMonthStart(parseDateString(`${draft.monthKey}-01`))
 	const [windows, setWindows] = useState<BookingWindow[]>([])
 	const [stepMinutes, setStepMinutes] = useState(30)
+	const [timezone, setTimezone] = useState(DEFAULT_SALON_TIMEZONE)
 	const [loading, setLoading] = useState(Boolean(booking.masterId))
 	const [loadError, setLoadError] = useState<string | null>(null)
 	const [submitError, setSubmitError] = useState<string | null>(null)
@@ -92,6 +94,7 @@ export function BookingRescheduleDialog({
 				}
 				setWindows(loadedWindows)
 				setStepMinutes(limits.bookingStepMinutes)
+				setTimezone(limits.timezone)
 			} catch (error) {
 				if (!cancelled) {
 					setLoadError(getBookingsErrorMessage(error))
@@ -180,6 +183,8 @@ export function BookingRescheduleDialog({
 							windows={windows}
 							bookings={bookings}
 							stepMinutes={stepMinutes}
+							timezone={timezone}
+							durationMinutes={booking.serviceDurationMinutes}
 							currentBooking={booking}
 							loading={loading}
 							errorMessage={loading ? null : loadError}

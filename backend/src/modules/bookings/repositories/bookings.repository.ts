@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { writeAudit } from '../../../common/audit.js';
 import type {
   TBooking,
   TBookingWindow,
@@ -13,6 +14,7 @@ import {
   SalonRole,
 } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { minutesToTime, timeToMinutes } from '../booking-time.js';
 
 const BOOKING_SELECT = {
   id: true,
@@ -23,6 +25,7 @@ const BOOKING_SELECT = {
   serviceId: true,
   serviceName: true,
   servicePrice: true,
+  serviceDurationMinutes: true,
   masterId: true,
   masterName: true,
   date: true,
@@ -71,6 +74,7 @@ const MEMBERSHIP_CONTEXT_SELECT = {
       minBookingWindowsPerMonth: true,
       maxBookingWindowsPerMonth: true,
       bookingStepMinutes: true,
+      timezone: true,
     },
   },
 } as const satisfies Prisma.SalonMembershipSelect;
@@ -80,6 +84,7 @@ const PUBLIC_SALON_SELECT = {
   name: true,
   slug: true,
   bookingStepMinutes: true,
+  timezone: true,
   services: {
     select: {
       id: true,
@@ -87,6 +92,7 @@ const PUBLIC_SALON_SELECT = {
       name: true,
       description: true,
       price: true,
+      durationMinutes: true,
       photos: {
         select: {
           id: true,
@@ -128,6 +134,7 @@ const PUBLIC_SLOT_SELECT = {
   masterId: true,
   date: true,
   startTime: true,
+  serviceDurationMinutes: true,
   status: true,
 } as const satisfies Prisma.BookingSelect;
 
@@ -147,6 +154,7 @@ export type TBookingCreateData = {
   serviceId: string;
   serviceName: string;
   servicePrice: number;
+  serviceDurationMinutes: number;
   masterId: string;
   masterName: string;
   date: string;
@@ -164,6 +172,7 @@ export type TBookingUpdateData = {
   serviceId?: string;
   serviceName?: string;
   servicePrice?: number;
+  serviceDurationMinutes?: number;
   masterId?: string;
   masterName?: string;
   date?: string;
@@ -223,10 +232,10 @@ export class BookingsRepository {
 
   async findSalonBySlug(
     slug: string,
-  ): Promise<{ id: string; bookingStepMinutes: number } | null> {
+  ): Promise<{ id: string; bookingStepMinutes: number; timezone: string } | null> {
     return this.prismaService.salon.findUnique({
       where: { slug },
-      select: { id: true, bookingStepMinutes: true },
+      select: { id: true, bookingStepMinutes: true, timezone: true },
     });
   }
 
@@ -244,6 +253,7 @@ export class BookingsRepository {
       name: salon.name,
       slug: salon.slug,
       bookingStepMinutes: salon.bookingStepMinutes,
+      timezone: salon.timezone,
       services: salon.services,
       masters: salon.memberships.map((membership) => ({
         id: membership.id,
@@ -321,10 +331,10 @@ export class BookingsRepository {
   async findService(
     salonId: string,
     serviceId: string,
-  ): Promise<{ id: string; name: string; price: number } | null> {
+  ): Promise<{ id: string; name: string; price: number; durationMinutes: number } | null> {
     return this.prismaService.service.findFirst({
       where: { id: serviceId, salonId },
-      select: { id: true, name: true, price: true },
+      select: { id: true, name: true, price: true, durationMinutes: true },
     });
   }
 
@@ -362,16 +372,17 @@ export class BookingsRepository {
     masterId: string,
     date: string,
     startTime: string,
+    endTime: string,
   ): Promise<{ id: string } | null> {
     return this.prismaService.bookingWindow.findFirst({
       where: {
         masterId,
         date,
         startTime: { lte: startTime },
-        endTime: { gt: startTime },
+        endTime: { gte: endTime },
       },
       select: { id: true },
-    })
+    });
   }
 
   async findBookingConflict(
@@ -379,38 +390,112 @@ export class BookingsRepository {
     masterId: string,
     date: string,
     startTime: string,
+    durationMinutes: number,
     excludeBookingId?: string,
   ): Promise<{ id: string } | null> {
-    return this.prismaService.booking.findFirst({
+    const startMinute = timeToMinutes(startTime);
+    const endTime = minutesToTime(startMinute + durationMinutes);
+    const candidateBookings = await this.prismaService.booking.findMany({
       where: {
         salonId,
         masterId,
         date,
-        startTime,
+        startTime: { lt: endTime },
         status: {
           notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW],
         },
         ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
       },
-      select: { id: true },
+      select: { id: true, startTime: true, serviceDurationMinutes: true },
     });
+    return candidateBookings.find(booking =>
+      timeToMinutes(booking.startTime) + booking.serviceDurationMinutes > startMinute,
+    ) ?? null;
   }
 
-  async createBooking(data: TBookingCreateData): Promise<TBooking> {
-    return this.prismaService.booking.create({
-      data,
-      select: BOOKING_SELECT,
+  async createBooking(
+    data: TBookingCreateData,
+    actorUserId: string | null,
+  ): Promise<TBooking> {
+    return this.prismaService.$transaction(async (tx) => {
+      const booking = await tx.booking.create({ data, select: BOOKING_SELECT });
+      await tx.bookingStatusHistory.create({
+        data: {
+          bookingId: booking.id,
+          toStatus: booking.status,
+          changedByUserId: actorUserId,
+          reason: actorUserId ? 'STAFF_CREATION' : 'PUBLIC_CREATION',
+        },
+      });
+      await writeAudit(tx, booking.salonId, actorUserId, 'BOOKING_CREATED', booking.id);
+      return booking;
     });
   }
 
   async updateBooking(
     bookingId: string,
     data: TBookingUpdateData,
+    before: TBooking,
+    actorUserId: string | null,
   ): Promise<TBooking> {
-    return this.prismaService.booking.update({
-      where: { id: bookingId },
-      data,
-      select: BOOKING_SELECT,
+    return this.prismaService.$transaction(async (tx) => {
+      const changed = await tx.booking.updateMany({
+        where: {
+          id: bookingId,
+          salonId: before.salonId,
+          status: before.status,
+          updatedAt: before.updatedAt,
+          masterId: before.masterId,
+          date: before.date,
+          startTime: before.startTime,
+          serviceId: before.serviceId,
+          serviceDurationMinutes: before.serviceDurationMinutes,
+        },
+        data,
+      });
+      if (changed.count !== 1) {
+        throw new ConflictException('Запись уже изменилась. Обновите страницу и повторите действие.');
+      }
+      const booking = await tx.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        select: BOOKING_SELECT,
+      });
+      if (booking.status !== before.status) {
+        await tx.bookingStatusHistory.create({
+          data: {
+            bookingId,
+            fromStatus: before.status,
+            toStatus: booking.status,
+            changedByUserId: actorUserId,
+            reason: actorUserId ? 'STAFF_STATUS_CHANGE' : 'PUBLIC_CANCELLATION',
+          },
+        });
+        await writeAudit(tx, booking.salonId, actorUserId, 'BOOKING_STATUS_CHANGED', bookingId);
+        if (booking.status === BookingStatus.CANCELLED) {
+          await writeAudit(tx, booking.salonId, actorUserId, 'BOOKING_CANCELLED', bookingId);
+        }
+      }
+      if (booking.date !== before.date || booking.startTime !== before.startTime ||
+          booking.masterId !== before.masterId || booking.serviceDurationMinutes !== before.serviceDurationMinutes) {
+        await writeAudit(tx, booking.salonId, actorUserId, 'BOOKING_RESCHEDULED', bookingId);
+      }
+      return booking;
+    });
+  }
+
+  async findBookingStatusHistory(salonId: string, bookingId: string) {
+    return this.prismaService.bookingStatusHistory.findMany({
+      where: { bookingId, booking: { salonId } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  async findAuditLog(salonId: string) {
+    return this.prismaService.auditLog.findMany({
+      where: { salonId },
+      select: { id: true, actorUserId: true, action: true, targetId: true, createdAt: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 100,
     });
   }
 
@@ -476,23 +561,25 @@ export class BookingsRepository {
     date: string;
     startTime: string;
     endTime: string;
-  }): Promise<TBookingWindow> {
-    const row = await this.prismaService.bookingWindow.create({
-      data,
-      select: WINDOW_SELECT,
+  }, actorUserId: string): Promise<TBookingWindow> {
+    return this.prismaService.$transaction(async (tx) => {
+      const row = await tx.bookingWindow.create({ data, select: WINDOW_SELECT });
+      await writeAudit(tx, data.salonId, actorUserId, 'BOOKING_WINDOW_CREATED', row.id);
+      return toBookingWindow(row);
     });
-    return toBookingWindow(row);
   }
 
   async deleteBookingWindow(
     salonId: string,
     windowId: string,
+    actorUserId: string,
   ): Promise<boolean> {
-    const deleted = await this.prismaService.bookingWindow.deleteMany({
-      where: { id: windowId, salonId },
+    return this.prismaService.$transaction(async (tx) => {
+      const deleted = await tx.bookingWindow.deleteMany({ where: { id: windowId, salonId } });
+      if (deleted.count !== 1) return false;
+      await writeAudit(tx, salonId, actorUserId, 'BOOKING_WINDOW_DELETED', windowId);
+      return true;
     });
-
-    return deleted.count === 1;
   }
 
   async updateSalonWindowLimits(
@@ -501,12 +588,13 @@ export class BookingsRepository {
       minBookingWindowsPerMonth: number;
       maxBookingWindowsPerMonth: number;
       bookingStepMinutes?: number;
+      timezone?: string;
     },
+    actorUserId: string,
   ): Promise<void> {
-    await this.prismaService.salon.update({
-      where: { id: salonId },
-      data,
-      select: { id: true },
+    await this.prismaService.$transaction(async (tx) => {
+      await tx.salon.update({ where: { id: salonId }, data, select: { id: true } });
+      await writeAudit(tx, salonId, actorUserId, 'SALON_WINDOW_LIMITS_UPDATED', salonId);
     });
   }
 
@@ -516,11 +604,16 @@ export class BookingsRepository {
       minBookingWindowsPerMonth: number | null;
       maxBookingWindowsPerMonth: number | null;
     },
+    salonId: string,
+    actorUserId: string,
   ): Promise<void> {
-    await this.prismaService.salonMembership.update({
-      where: { id: masterId },
-      data,
-      select: { id: true },
+    await this.prismaService.$transaction(async (tx) => {
+      await tx.salonMembership.update({
+        where: { id: masterId, salonId, role: SalonRole.MASTER },
+        data,
+        select: { id: true },
+      });
+      await writeAudit(tx, salonId, actorUserId, 'MASTER_WINDOW_LIMITS_UPDATED', masterId);
     });
   }
 }

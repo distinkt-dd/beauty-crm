@@ -355,7 +355,7 @@ export function BookingWindowsPanel({
 			return
 		}
 		if (
-			isBookingDateTimeInPast(parsed.data.date, parsed.data.startTime)
+			isBookingDateTimeInPast(parsed.data.date, parsed.data.startTime, new Date(), limits?.timezone)
 		) {
 			setFieldErrors({
 				...(parsed.data.date < toDateString(new Date())
