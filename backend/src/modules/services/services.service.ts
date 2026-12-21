@@ -41,7 +41,7 @@ export class ServicesService {
       description: this.normalizeDescription(dto.description),
       price: dto.price,
       ...(dto.durationMinutes !== undefined ? { durationMinutes: dto.durationMinutes } : {}),
-    });
+    }, userId);
   }
 
   async updateService(
@@ -68,7 +68,7 @@ export class ServicesService {
         : {}),
       ...(dto.price !== undefined ? { price: dto.price } : {}),
       ...(dto.durationMinutes !== undefined ? { durationMinutes: dto.durationMinutes } : {}),
-    });
+    }, salon.id, userId);
   }
 
   async deleteService(userId: string, serviceId: string): Promise<void> {
@@ -77,6 +77,7 @@ export class ServicesService {
     const deleted = await this.servicesRepository.deleteService(
       salon.id,
       service.id,
+      userId,
     );
     if (!deleted) {
       throw new NotFoundException('Услуга не найдена!');
@@ -106,7 +107,7 @@ export class ServicesService {
 
     const url = await this.uploadsService.saveImage(file, 'services');
     try {
-      await this.servicesRepository.createPhoto(serviceId, url);
+      await this.servicesRepository.createPhoto(serviceId, url, salon.id, userId);
       return await this.getSalonService(salon.id, serviceId);
     } catch (error) {
       await this.uploadsService.deleteByUrl(url);
@@ -130,6 +131,8 @@ export class ServicesService {
     const deleted = await this.servicesRepository.deletePhoto(
       serviceId,
       photoId,
+      salon.id,
+      userId,
     );
     if (!deleted) {
       throw new NotFoundException('Фотография услуги не найдена!');

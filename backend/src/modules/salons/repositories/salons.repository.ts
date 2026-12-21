@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { writeAudit } from '../../../common/audit.js';
 import type {
   TSalon,
   TSalonInvitation,
@@ -123,6 +124,7 @@ export class SalonsRepository {
     salonId: string,
     requestId: string,
     userId: string,
+    actorUserId: string,
   ): Promise<boolean> {
     return this.prismaService.$transaction(async (tx) => {
       const updated = await tx.salonJoinRequest.updateMany({
@@ -137,13 +139,15 @@ export class SalonsRepository {
         return false;
       }
 
-      await tx.salonMembership.create({
+      const master = await tx.salonMembership.create({
         data: {
           salonId,
           userId,
           role: SalonRole.MASTER,
         },
+        select: { id: true },
       });
+      await writeAudit(tx, salonId, actorUserId, 'MASTER_ADDED', master.id);
       return true;
     });
   }
@@ -222,13 +226,14 @@ export class SalonsRepository {
     salonId: string;
     email: string;
     token: string;
-  }): Promise<TSalonInvitation> {
-    return this.prismaService.salonInvitation.create({
-      data: {
-        ...data,
-        status: InvitationStatus.PENDING,
-      },
-      select: INVITATION_SELECT,
+  }, actorUserId: string): Promise<TSalonInvitation> {
+    return this.prismaService.$transaction(async (tx) => {
+      const invitation = await tx.salonInvitation.create({
+        data: { ...data, status: InvitationStatus.PENDING },
+        select: INVITATION_SELECT,
+      });
+      await writeAudit(tx, data.salonId, actorUserId, 'MASTER_INVITED', invitation.id);
+      return invitation;
     });
   }
 
@@ -249,16 +254,16 @@ export class SalonsRepository {
   async deleteInvitation(
     salonId: string,
     invitationId: string,
+    actorUserId: string,
   ): Promise<boolean> {
-    const deleted = await this.prismaService.salonInvitation.deleteMany({
-      where: {
-        id: invitationId,
-        salonId,
-        status: InvitationStatus.PENDING,
-      },
+    return this.prismaService.$transaction(async (tx) => {
+      const deleted = await tx.salonInvitation.deleteMany({
+        where: { id: invitationId, salonId, status: InvitationStatus.PENDING },
+      });
+      if (deleted.count !== 1) return false;
+      await writeAudit(tx, salonId, actorUserId, 'MASTER_INVITATION_REVOKED', invitationId);
+      return true;
     });
-
-    return deleted.count === 1;
   }
 
   async findMasters(salonId: string): Promise<TSalonMaster[]> {
@@ -302,26 +307,31 @@ export class SalonsRepository {
   async updateMasterUser(
     userId: string,
     data: { name?: string; phone?: string },
+    context: { salonId: string; masterId: string; actorUserId: string },
   ): Promise<void> {
-    await this.prismaService.user.update({
-      where: { id: userId },
-      data,
-      select: { id: true },
+    const { salonId, masterId, actorUserId } = context;
+    await this.prismaService.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId, memberships: { some: { id: masterId, salonId, role: SalonRole.MASTER } } },
+        data,
+        select: { id: true },
+      });
+      await writeAudit(tx, salonId, actorUserId, 'MASTER_UPDATED', masterId);
     });
   }
 
   async deleteMaster(
     salonId: string,
     masterId: string,
+    actorUserId: string,
   ): Promise<boolean> {
-    const deleted = await this.prismaService.salonMembership.deleteMany({
-      where: {
-        id: masterId,
-        salonId,
-        role: SalonRole.MASTER,
-      },
+    return this.prismaService.$transaction(async (tx) => {
+      const deleted = await tx.salonMembership.deleteMany({
+        where: { id: masterId, salonId, role: SalonRole.MASTER },
+      });
+      if (deleted.count !== 1) return false;
+      await writeAudit(tx, salonId, actorUserId, 'MASTER_REMOVED', masterId);
+      return true;
     });
-
-    return deleted.count === 1;
   }
 }

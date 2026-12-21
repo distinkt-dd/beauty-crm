@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
+import { writeAudit } from '../../../common/audit.js';
 import type {
   TBooking,
   TBookingWindow,
@@ -415,21 +416,89 @@ export class BookingsRepository {
     ) ?? null;
   }
 
-  async createBooking(data: TBookingCreateData): Promise<TBooking> {
-    return this.prismaService.booking.create({
-      data,
-      select: BOOKING_SELECT,
+  async createBooking(
+    data: TBookingCreateData,
+    actorUserId: string | null,
+  ): Promise<TBooking> {
+    return this.prismaService.$transaction(async (tx) => {
+      const booking = await tx.booking.create({ data, select: BOOKING_SELECT });
+      await tx.bookingStatusHistory.create({
+        data: {
+          bookingId: booking.id,
+          toStatus: booking.status,
+          changedByUserId: actorUserId,
+          reason: actorUserId ? 'STAFF_CREATION' : 'PUBLIC_CREATION',
+        },
+      });
+      await writeAudit(tx, booking.salonId, actorUserId, 'BOOKING_CREATED', booking.id);
+      return booking;
     });
   }
 
   async updateBooking(
     bookingId: string,
     data: TBookingUpdateData,
+    before: TBooking,
+    actorUserId: string | null,
   ): Promise<TBooking> {
-    return this.prismaService.booking.update({
-      where: { id: bookingId },
-      data,
-      select: BOOKING_SELECT,
+    return this.prismaService.$transaction(async (tx) => {
+      const changed = await tx.booking.updateMany({
+        where: {
+          id: bookingId,
+          salonId: before.salonId,
+          status: before.status,
+          updatedAt: before.updatedAt,
+          masterId: before.masterId,
+          date: before.date,
+          startTime: before.startTime,
+          serviceId: before.serviceId,
+          serviceDurationMinutes: before.serviceDurationMinutes,
+        },
+        data,
+      });
+      if (changed.count !== 1) {
+        throw new ConflictException('Запись уже изменилась. Обновите страницу и повторите действие.');
+      }
+      const booking = await tx.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        select: BOOKING_SELECT,
+      });
+      if (booking.status !== before.status) {
+        await tx.bookingStatusHistory.create({
+          data: {
+            bookingId,
+            fromStatus: before.status,
+            toStatus: booking.status,
+            changedByUserId: actorUserId,
+            reason: actorUserId ? 'STAFF_STATUS_CHANGE' : 'PUBLIC_CANCELLATION',
+          },
+        });
+        await writeAudit(tx, booking.salonId, actorUserId, 'BOOKING_STATUS_CHANGED', bookingId);
+        if (booking.status === BookingStatus.CANCELLED) {
+          await writeAudit(tx, booking.salonId, actorUserId, 'BOOKING_CANCELLED', bookingId);
+        }
+      }
+      if (booking.date !== before.date || booking.startTime !== before.startTime ||
+          booking.masterId !== before.masterId || booking.serviceDurationMinutes !== before.serviceDurationMinutes) {
+        await writeAudit(tx, booking.salonId, actorUserId, 'BOOKING_RESCHEDULED', bookingId);
+      }
+      return booking;
+    });
+  }
+
+  async findBookingStatusHistory(salonId: string, bookingId: string) {
+    return this.prismaService.bookingStatusHistory.findMany({
+      where: { bookingId, booking: { salonId } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  async findAuditLog(salonId: string) {
+    return this.prismaService.auditLog.findMany({
+      where: { salonId },
+      select: { id: true, actorUserId: true, action: true, targetId: true, createdAt: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 100,
     });
   }
 
@@ -495,23 +564,25 @@ export class BookingsRepository {
     date: string;
     startTime: string;
     endTime: string;
-  }): Promise<TBookingWindow> {
-    const row = await this.prismaService.bookingWindow.create({
-      data,
-      select: WINDOW_SELECT,
+  }, actorUserId: string): Promise<TBookingWindow> {
+    return this.prismaService.$transaction(async (tx) => {
+      const row = await tx.bookingWindow.create({ data, select: WINDOW_SELECT });
+      await writeAudit(tx, data.salonId, actorUserId, 'BOOKING_WINDOW_CREATED', row.id);
+      return toBookingWindow(row);
     });
-    return toBookingWindow(row);
   }
 
   async deleteBookingWindow(
     salonId: string,
     windowId: string,
+    actorUserId: string,
   ): Promise<boolean> {
-    const deleted = await this.prismaService.bookingWindow.deleteMany({
-      where: { id: windowId, salonId },
+    return this.prismaService.$transaction(async (tx) => {
+      const deleted = await tx.bookingWindow.deleteMany({ where: { id: windowId, salonId } });
+      if (deleted.count !== 1) return false;
+      await writeAudit(tx, salonId, actorUserId, 'BOOKING_WINDOW_DELETED', windowId);
+      return true;
     });
-
-    return deleted.count === 1;
   }
 
   async updateSalonWindowLimits(
@@ -522,11 +593,11 @@ export class BookingsRepository {
       bookingStepMinutes?: number;
       timezone?: string;
     },
+    actorUserId: string,
   ): Promise<void> {
-    await this.prismaService.salon.update({
-      where: { id: salonId },
-      data,
-      select: { id: true },
+    await this.prismaService.$transaction(async (tx) => {
+      await tx.salon.update({ where: { id: salonId }, data, select: { id: true } });
+      await writeAudit(tx, salonId, actorUserId, 'SALON_WINDOW_LIMITS_UPDATED', salonId);
     });
   }
 
@@ -536,11 +607,16 @@ export class BookingsRepository {
       minBookingWindowsPerMonth: number | null;
       maxBookingWindowsPerMonth: number | null;
     },
+    salonId: string,
+    actorUserId: string,
   ): Promise<void> {
-    await this.prismaService.salonMembership.update({
-      where: { id: masterId },
-      data,
-      select: { id: true },
+    await this.prismaService.$transaction(async (tx) => {
+      await tx.salonMembership.update({
+        where: { id: masterId, salonId, role: SalonRole.MASTER },
+        data,
+        select: { id: true },
+      });
+      await writeAudit(tx, salonId, actorUserId, 'MASTER_WINDOW_LIMITS_UPDATED', masterId);
     });
   }
 }

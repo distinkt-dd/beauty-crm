@@ -159,8 +159,12 @@ export class ClientsService {
     const notesByPhone = new Map(
       notes.map(note => [note.clientPhone, note.notes]),
     );
+    const clients = aggregateBookings(bookings);
+    if (clients.some(client => notesByPhone.get(client.clientPhone))) {
+      await this.clientsRepository.recordNoteRead(membership.salonId, userId);
+    }
 
-    return aggregateBookings(bookings).map(client => ({
+    return clients.map(client => ({
       ...client,
       notes: notesByPhone.get(client.clientPhone) ?? null,
     }));
@@ -189,6 +193,9 @@ export class ClientsService {
       throw new NotFoundException('Клиент не найден!');
     }
 
+    if (note?.notes) {
+      await this.clientsRepository.recordNoteRead(membership.salonId, userId, note.id);
+    }
     return this.buildClientDetail(
       clientPhone,
       bookings,
@@ -222,6 +229,7 @@ export class ClientsService {
       membership.salonId,
       clientPhone,
       dto.notes?.trim() || null,
+      userId,
     );
     return this.getClientDetail(userId, clientPhone);
   }

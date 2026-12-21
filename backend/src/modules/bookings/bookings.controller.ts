@@ -42,6 +42,21 @@ export class BookingsController {
     return this.bookingsService.getBookings(req.user.id);
   }
 
+  @Get('bookings/:bookingId/status-history')
+  @UseGuards(JwtAuthGuard)
+  getBookingStatusHistory(
+    @Req() req: AuthenticatedRequest,
+    @Param('bookingId') bookingId: string,
+  ) {
+    return this.bookingsService.getBookingStatusHistory(req.user.id, bookingId);
+  }
+
+  @Get('audit-log')
+  @UseGuards(JwtAuthGuard)
+  getAuditLog(@Req() req: AuthenticatedRequest) {
+    return this.bookingsService.getAuditLog(req.user.id);
+  }
+
   @Post('bookings')
   @UseGuards(JwtAuthGuard)
   createBooking(
