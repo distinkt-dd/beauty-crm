@@ -19,6 +19,7 @@ export type Service = {
 	name: string
 	description: string | null
 	price: number
+	durationMinutes: number
 	photos: ServicePhoto[]
 	createdAt: string
 	updatedAt: string
@@ -32,4 +33,5 @@ export type ServiceFieldErrors = {
 	name?: string
 	description?: string
 	price?: string
+	durationMinutes?: string
 }

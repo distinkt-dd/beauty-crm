@@ -13,6 +13,7 @@ import {
   SalonRole,
 } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
+import { minutesToTime, timeToMinutes } from '../booking-time.js';
 
 const BOOKING_SELECT = {
   id: true,
@@ -23,6 +24,7 @@ const BOOKING_SELECT = {
   serviceId: true,
   serviceName: true,
   servicePrice: true,
+  serviceDurationMinutes: true,
   masterId: true,
   masterName: true,
   date: true,
@@ -71,6 +73,7 @@ const MEMBERSHIP_CONTEXT_SELECT = {
       minBookingWindowsPerMonth: true,
       maxBookingWindowsPerMonth: true,
       bookingStepMinutes: true,
+      timezone: true,
     },
   },
 } as const satisfies Prisma.SalonMembershipSelect;
@@ -80,6 +83,7 @@ const PUBLIC_SALON_SELECT = {
   name: true,
   slug: true,
   bookingStepMinutes: true,
+  timezone: true,
   services: {
     select: {
       id: true,
@@ -87,6 +91,7 @@ const PUBLIC_SALON_SELECT = {
       name: true,
       description: true,
       price: true,
+      durationMinutes: true,
       photos: {
         select: {
           id: true,
@@ -128,6 +133,7 @@ const PUBLIC_SLOT_SELECT = {
   masterId: true,
   date: true,
   startTime: true,
+  serviceDurationMinutes: true,
   status: true,
 } as const satisfies Prisma.BookingSelect;
 
@@ -147,6 +153,7 @@ export type TBookingCreateData = {
   serviceId: string;
   serviceName: string;
   servicePrice: number;
+  serviceDurationMinutes: number;
   masterId: string;
   masterName: string;
   date: string;
@@ -162,6 +169,7 @@ export type TBookingUpdateData = {
   serviceId?: string;
   serviceName?: string;
   servicePrice?: number;
+  serviceDurationMinutes?: number;
   masterId?: string;
   masterName?: string;
   date?: string;
@@ -221,10 +229,10 @@ export class BookingsRepository {
 
   async findSalonBySlug(
     slug: string,
-  ): Promise<{ id: string; bookingStepMinutes: number } | null> {
+  ): Promise<{ id: string; bookingStepMinutes: number; timezone: string } | null> {
     return this.prismaService.salon.findUnique({
       where: { slug },
-      select: { id: true, bookingStepMinutes: true },
+      select: { id: true, bookingStepMinutes: true, timezone: true },
     });
   }
 
@@ -242,6 +250,7 @@ export class BookingsRepository {
       name: salon.name,
       slug: salon.slug,
       bookingStepMinutes: salon.bookingStepMinutes,
+      timezone: salon.timezone,
       services: salon.services,
       masters: salon.memberships.map((membership) => ({
         id: membership.id,
@@ -324,10 +333,10 @@ export class BookingsRepository {
   async findService(
     salonId: string,
     serviceId: string,
-  ): Promise<{ id: string; name: string; price: number } | null> {
+  ): Promise<{ id: string; name: string; price: number; durationMinutes: number } | null> {
     return this.prismaService.service.findFirst({
       where: { id: serviceId, salonId },
-      select: { id: true, name: true, price: true },
+      select: { id: true, name: true, price: true, durationMinutes: true },
     });
   }
 
@@ -365,16 +374,17 @@ export class BookingsRepository {
     masterId: string,
     date: string,
     startTime: string,
+    endTime: string,
   ): Promise<{ id: string } | null> {
     return this.prismaService.bookingWindow.findFirst({
       where: {
         masterId,
         date,
         startTime: { lte: startTime },
-        endTime: { gt: startTime },
+        endTime: { gte: endTime },
       },
       select: { id: true },
-    })
+    });
   }
 
   async findBookingConflict(
@@ -382,21 +392,27 @@ export class BookingsRepository {
     masterId: string,
     date: string,
     startTime: string,
+    durationMinutes: number,
     excludeBookingId?: string,
   ): Promise<{ id: string } | null> {
-    return this.prismaService.booking.findFirst({
+    const startMinute = timeToMinutes(startTime);
+    const endTime = minutesToTime(startMinute + durationMinutes);
+    const candidateBookings = await this.prismaService.booking.findMany({
       where: {
         salonId,
         masterId,
         date,
-        startTime,
+        startTime: { lt: endTime },
         status: {
           notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW],
         },
         ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
       },
-      select: { id: true },
+      select: { id: true, startTime: true, serviceDurationMinutes: true },
     });
+    return candidateBookings.find(booking =>
+      timeToMinutes(booking.startTime) + booking.serviceDurationMinutes > startMinute,
+    ) ?? null;
   }
 
   async createBooking(data: TBookingCreateData): Promise<TBooking> {
@@ -504,6 +520,7 @@ export class BookingsRepository {
       minBookingWindowsPerMonth: number;
       maxBookingWindowsPerMonth: number;
       bookingStepMinutes?: number;
+      timezone?: string;
     },
   ): Promise<void> {
     await this.prismaService.salon.update({

@@ -33,6 +33,7 @@ const serviceSchema = z.object({
 	name: z.string().min(1),
 	description: z.string().nullable(),
 	price: z.number().int(),
+	durationMinutes: z.number().int().positive(),
 	photos: z.array(servicePhotoSchema),
 	createdAt: timestampSchema,
 	updatedAt: timestampSchema,

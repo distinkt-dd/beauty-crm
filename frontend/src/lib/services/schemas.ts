@@ -28,9 +28,16 @@ const servicePriceSchema = z
 		error: 'Цена не может превышать 100 000 000!',
 	})
 
+const serviceDurationSchema = z.number()
+	.int({ error: 'Длительность должна быть целым числом минут!' })
+	.min(1, { error: 'Укажите не менее одной минуты!' })
+	.max(720, { error: 'Максимальная длительность — 720 минут!' })
+
 export const serviceFormSchema = z.object({
 	name: serviceNameSchema,
 	description: serviceDescriptionSchema,
+	durationMinutes: z.string().trim().regex(/^\d+$/, { error: 'Укажите длительность в минутах!' })
+		.transform(Number).pipe(serviceDurationSchema),
 	price: z
 		.string({ error: 'Цена должна быть строкой!' })
 		.trim()
@@ -44,6 +51,7 @@ export const createServiceSchema = z.object({
 	name: serviceNameSchema,
 	description: serviceDescriptionSchema.optional(),
 	price: servicePriceSchema,
+	durationMinutes: serviceDurationSchema.optional(),
 })
 
 export const updateServiceSchema = createServiceSchema

@@ -41,6 +41,7 @@ const bookingSchema = z.object({
 	serviceId: z.string().nullable(),
 	serviceName: z.string().min(1),
 	servicePrice: z.number().int(),
+	serviceDurationMinutes: z.number().int().positive(),
 	masterId: z.string().nullable(),
 	masterName: z.string().min(1),
 	date: z.string().min(1),
@@ -77,6 +78,7 @@ const bookingWindowLimitsSchema = z.object({
 	globalMin: z.number().int().nonnegative(),
 	globalMax: z.number().int().nonnegative(),
 	bookingStepMinutes: z.number().int().positive(),
+	timezone: z.string().min(1),
 	masters: z.array(masterWindowLimitsSchema),
 })
 

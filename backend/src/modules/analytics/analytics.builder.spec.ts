@@ -2,6 +2,7 @@ import type { TAnalyticsMasterOption } from '../../common/types/analytics.js';
 import { BookingStatus, SalonRole } from '../../generated/prisma/client.js';
 import {
   buildAnalytics,
+  getAnalyticsRepositoryDateRange,
   type TAnalyticsBuildInput,
 } from './analytics.builder.js';
 import type {
@@ -10,7 +11,7 @@ import type {
   TAnalyticsWindowRow,
 } from './repositories/analytics.repository.js';
 
-const TODAY = new Date(2026, 11, 18, 12, 0, 0);
+const TODAY = new Date('2026-12-18T07:00:00Z');
 
 const MASTERS: TAnalyticsMasterOption[] = [
   { id: 'm1', name: 'Анна' },
@@ -25,6 +26,7 @@ function booking(
     clientName: 'Клиент',
     serviceName: 'Маникюр',
     servicePrice: 3000,
+    serviceDurationMinutes: 30,
     masterId: 'm1',
     masterName: 'Анна',
     startTime: '10:00',
@@ -42,6 +44,7 @@ const BOOKINGS: TAnalyticsBookingRow[] = [
     startTime: '10:00',
     status: BookingStatus.COMPLETED,
     servicePrice: 3000,
+    serviceDurationMinutes: 30,
   }),
   booking({
     id: 'b2',
@@ -449,6 +452,19 @@ describe('buildAnalytics', () => {
       availableSlots: 20,
       bookedSlots: 5,
       utilizationRate: 25,
+    });
+  });
+
+  it('counts booked load using the snapshotted duration and the salon day', () => {
+    const analytics = buildAnalytics(createInput({
+      bookings: BOOKINGS.map((row, i) => i === 0 ? { ...row, serviceDurationMinutes: 90 } : row),
+    }));
+    expect(analytics.load.bookedSlots).toBe(7);
+    expect(analytics.load.utilizationRate).toBe(35);
+    const instant = new Date('2026-12-18T20:00:00Z');
+    expect(getAnalyticsRepositoryDateRange('7d', instant, 'Asia/Yekaterinburg')).toEqual({
+      from: '2026-12-13',
+      to: '2026-12-19',
     });
   });
 
