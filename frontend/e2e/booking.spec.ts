@@ -20,7 +20,7 @@ async function register(request: APIRequestContext, email: string, phone: string
     return { Authorization: 'Bearer ' + entry!.split(';')[0].slice('access_token='.length) }
 }
 
-test('customer resumes a draft, books a real slot, and the owner sees it in the journal', async ({ request, page }) => {
+test('customer resumes a draft, books a real slot, manages it by access code, and the owner sees it in the journal', async ({ request, page }) => {
     const suffix = randomUUID().slice(0, 8)
     const basePhone = randomInt(1_000_000, 9_999_900)
     const phone = (offset: number) => '+799' + (basePhone + offset).toString()
@@ -82,6 +82,9 @@ test('customer resumes a draft, books a real slot, and the owner sees it in the 
         await expect(page.getByRole('heading', { name: 'Выберите дату и время' })).toBeVisible()
     }
     await dateButton.click()
+    // 12:30 falls inside the window, but the 60-minute visit ends after 13:00.
+    const shortSlot = page.getByRole('button', { name: '12:30', exact: true })
+    await expect(shortSlot.and(page.locator(':enabled'))).toHaveCount(0)
     await page.getByRole('button', { name: '10:00', exact: true }).click()
     const created = page.waitForResponse((response) =>
         response.request().method() === 'POST' && response.url().endsWith('/bookings'),
@@ -89,6 +92,34 @@ test('customer resumes a draft, books a real slot, and the owner sees it in the 
     await page.getByRole('button', { name: 'Записаться', exact: true }).click()
     expect((await created).status()).toBe(201)
     await expect(page.getByText('Вы записаны!', { exact: true })).toBeVisible()
+
+
+    const receipt = page.locator('#public-booking-receipt')
+    await expect(receipt).toHaveValue(/^[-0-9a-f]+\.[A-Za-z0-9_-]+$/)
+    const accessCode = await receipt.inputValue()
+    await page.reload()
+    await expect(receipt).toHaveCount(0)
+    await page.locator('#public-access-code').fill(accessCode)
+    await page.getByRole('button', { name: 'Найти', exact: true }).click()
+
+    await page.getByRole('button', { name: 'Перенести', exact: true }).click()
+    const reschedule = page.getByRole('dialog', { name: 'Перенести запись' })
+    await reschedule.getByRole('button', { name: '11:30', exact: true }).click()
+    const moved = page.waitForResponse((response) =>
+        response.request().method() === 'PATCH' && /\/bookings\//.test(response.url()),
+    )
+    await reschedule.getByRole('button', { name: 'Перенести запись', exact: true }).click()
+    expect((await moved).status()).toBe(200)
+    await expect(page.getByText('Запись перенесена', { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Отменить', exact: true }).click()
+    const cancellation = page.getByRole('alertdialog', { name: 'Отменить запись?' })
+    const cancelled = page.waitForResponse((response) =>
+        response.request().method() === 'PATCH' && /\/bookings\//.test(response.url()),
+    )
+    await cancellation.getByRole('button', { name: 'Отменить запись', exact: true }).click()
+    expect((await cancelled).status()).toBe(200)
+    await expect(page.getByText('Запись отменена', { exact: true })).toBeVisible()
 
     await page.goto('/login')
     await page.locator('#login-email').fill(email)

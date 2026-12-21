@@ -174,7 +174,7 @@ describeDb('Beauty CRM MVP (isolated PostgreSQL)', () => {
     const service = await api()
       .post(salonApi + '/services')
       .set('Authorization', owner.token)
-      .send({ name: 'E2E service', price: 1800, durationMinutes: 60 });
+      .send({ name: 'E2E service', price: 1800, durationMinutes: 90 });
     success(service, 201);
 
     const date = new Date(Date.now() + 3 * 86_400_000)
@@ -209,15 +209,23 @@ describeDb('Beauty CRM MVP (isolated PostgreSQL)', () => {
       .post(publicPath + '/bookings')
       .send({ ...input, date: '2000-01-01' })
       .expect(400);
+    // The start fits the working window; the full 90-minute service does not.
+    await api()
+      .post(publicPath + '/bookings')
+      .send({ ...input, startTime: '13:30' })
+      .expect(409);
+    // Distinct start times still overlap. The database must choose one winner.
     const results = await Promise.all([
       api()
         .post(publicPath + '/bookings')
         .send(input),
       api()
         .post(publicPath + '/bookings')
-        .send({ ...input, clientPhone: phone(6) }),
+        .send({ ...input, clientPhone: phone(6), startTime: '10:30' }),
     ]);
-    expect(results.map((result) => result.status).sort()).toEqual([201, 409]);
+    expect(
+      results.map((result) => result.status).sort((a, b) => a - b),
+    ).toEqual([201, 409]);
 
     const ownerList = await api()
       .get(salonApi + '/bookings')
