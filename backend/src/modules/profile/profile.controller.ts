@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
+import { ApiRate } from '../../common/guards/api-rate.guard.js';
 import type { TUserProfile } from '../../common/types/profile.js';
 import type { TUserPublic } from '../../common/types/user.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -54,6 +55,7 @@ export class ProfileController {
 
   @Post('avatar')
   @UseGuards(JwtAuthGuard)
+  @ApiRate('upload')
   @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_OPTIONS))
   updateAvatar(
     @Req() req: AuthenticatedRequest,
@@ -70,6 +72,7 @@ export class ProfileController {
 
   @Post('showcase')
   @UseGuards(JwtAuthGuard)
+  @ApiRate('upload')
   @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_OPTIONS))
   addShowcasePhoto(
     @Req() req: AuthenticatedRequest,

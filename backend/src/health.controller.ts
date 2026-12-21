@@ -6,12 +6,14 @@ import {
 } from '@nestjs/common';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { ApiRate } from './common/guards/api-rate.guard.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 @Controller()
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
+  @ApiRate('health-probe')
   @Get('health')
   @Header('Cache-Control', 'no-store')
   health(): { status: 'ok' } {

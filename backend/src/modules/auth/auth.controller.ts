@@ -15,6 +15,7 @@ import {
   isProduction,
 } from '../../common/config/env.js';
 import type { TTokenPair, TUserPublic } from '../../common/types/user.js';
+import { ApiRate } from '../../common/guards/api-rate.guard.js';
 import { AuthService } from './auth.service.js';
 import { LoginUserDto } from './dto/login-user.dto.js';
 import { RegistrationUserDto } from './dto/registration-user.dto.js';
@@ -38,12 +39,14 @@ function baseCookieOptions(): CookieOptions {
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  @ApiRate('register')
   @Post('register')
   @HttpCode(201)
   register(@Body() dto: RegistrationUserDto) {
     return this.authService.register(dto);
   }
 
+  @ApiRate('login')
   @Post('login')
   @HttpCode(200)
   async login(

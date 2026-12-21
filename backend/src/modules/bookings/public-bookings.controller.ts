@@ -15,6 +15,7 @@ import type {
   TPublicSalon,
   TPublicSchedule,
 } from '../../common/types/public-booking.js';
+import { ApiRate } from '../../common/guards/api-rate.guard.js';
 import { PublicBookingsRateGuard } from './public-bookings-rate.guard.js';
 import { BookingsService } from './bookings.service.js';
 import { CreatePublicBookingDto } from './dto/create-public-booking.dto.js';
@@ -24,11 +25,13 @@ import { UpdatePublicBookingDto } from './dto/update-public-booking.dto.js';
 export class PublicBookingsController {
   constructor(private readonly bookingsService: BookingsService) {}
 
+  @ApiRate('public-catalog')
   @Get()
   getSalon(@Param('slug') slug: string): Promise<TPublicSalon> {
     return this.bookingsService.getPublicSalon(slug);
   }
 
+  @ApiRate('public-catalog')
   @Get('schedule')
   getSchedule(
     @Param('slug') slug: string,

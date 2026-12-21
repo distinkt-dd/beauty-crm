@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
+import { ApiRate } from '../../common/guards/api-rate.guard.js';
 import type { TService } from '../../common/types/service.js';
 import type { TUserPublic } from '../../common/types/user.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -74,6 +75,7 @@ export class ServicesController {
 
   @Post(':serviceId/photos')
   @UseGuards(JwtAuthGuard)
+  @ApiRate('upload')
   @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_OPTIONS))
   addPhoto(
     @Req() req: AuthenticatedRequest,

@@ -49,5 +49,6 @@ export const corsOptions = {
     callback(null, origin !== undefined && isAllowedOrigin(origin));
   },
   credentials: true,
+  exposedHeaders: ['Retry-After'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Protection'],
 };
