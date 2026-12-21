@@ -6,7 +6,6 @@ import {
 	CalendarIcon,
 	LayoutDashboardIcon,
 	ScissorsIcon,
-	SparklesIcon,
 	UserRoundIcon,
 	UsersIcon,
 	type LucideIcon,
@@ -17,6 +16,7 @@ import type { ReactNode } from 'react'
 
 import { ThemeToggle } from '@/components/landing/header/theme-toggle'
 import { focusRing } from '@/components/landing/shared/focus-ring'
+import { BrandMark } from '@/components/landing/shared/logo'
 import {
 	Sidebar,
 	SidebarContent,
@@ -125,11 +125,10 @@ function DashboardChrome({
 					<SidebarHeader className='border-b border-sidebar-border p-3'>
 						<Link
 							href='/dashboard'
+							aria-label='beauty-crm'
 							className={`flex items-center gap-2.5 rounded-lg px-1 py-1 ${focusRing}`}
 						>
-							<span className='flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-brand'>
-								<SparklesIcon aria-hidden='true' className='size-4' />
-							</span>
+							<BrandMark />
 							<span className='truncate font-heading text-base font-semibold tracking-tight group-data-[collapsible=icon]:hidden'>
 								beauty-crm
 							</span>
