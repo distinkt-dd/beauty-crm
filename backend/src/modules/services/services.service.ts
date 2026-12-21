@@ -40,6 +40,7 @@ export class ServicesService {
       name: dto.name,
       description: this.normalizeDescription(dto.description),
       price: dto.price,
+      ...(dto.durationMinutes !== undefined ? { durationMinutes: dto.durationMinutes } : {}),
     });
   }
 
@@ -54,7 +55,8 @@ export class ServicesService {
     if (
       dto.name === undefined &&
       dto.description === undefined &&
-      dto.price === undefined
+      dto.price === undefined &&
+      dto.durationMinutes === undefined
     ) {
       throw new BadRequestException('Укажите данные для обновления услуги!');
     }
@@ -65,6 +67,7 @@ export class ServicesService {
         ? { description: this.normalizeDescription(dto.description) }
         : {}),
       ...(dto.price !== undefined ? { price: dto.price } : {}),
+      ...(dto.durationMinutes !== undefined ? { durationMinutes: dto.durationMinutes } : {}),
     });
   }
 

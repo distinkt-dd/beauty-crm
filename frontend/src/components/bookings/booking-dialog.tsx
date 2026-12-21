@@ -43,10 +43,11 @@ import {
 	formatBookingPrice,
 	getBookingsErrorMessage,
 	getFirstAvailableDate,
+	getSalonDateTime,
+	DEFAULT_SALON_TIMEZONE,
 	getMonthKey,
 	getMonthStart,
 	parseDateString,
-	toDateString,
 	type Booking,
 	type BookingFieldErrors,
 	type BookingStatus,
@@ -145,7 +146,7 @@ export function BookingDialog({
 	const setClientEmail = (value: string) =>
 		setDraft(current => ({ ...current, clientEmail: value }))
 	const setServiceId = (value: string) =>
-		setDraft(current => ({ ...current, serviceId: value }))
+		setDraft(current => ({ ...current, serviceId: value, startTime: current.serviceId === value ? current.startTime : '' }))
 	const setStartTime = (value: string) =>
 		setDraft(current => ({ ...current, startTime: value }))
 	const setWishes = (value: string) =>
@@ -153,6 +154,7 @@ export function BookingDialog({
 	const setStatus = (value: BookingStatus) =>
 		setDraft(current => ({ ...current, status: value }))
 	const dateRef = useRef(date)
+	const [timezone, setTimezone] = useState(DEFAULT_SALON_TIMEZONE)
 	const [masterWindows, setMasterWindows] = useState<BookingWindow[]>([])
 	const [stepMinutes, setStepMinutes] = useState(
 		DEFAULT_BOOKING_STEP_MINUTES,
@@ -163,9 +165,12 @@ export function BookingDialog({
 	const [errorMessage, setErrorMessage] = useState<string | null>(null)
 	const [isPending, setIsPending] = useState(false)
 
+	const durationMinutes = booking && booking.serviceId === serviceId
+		? booking.serviceDurationMinutes
+		: services.find(service => service.id === serviceId)?.durationMinutes
 	const serviceItems = services.map(service => ({
 		value: service.id,
-		label: `${service.name} — ${formatBookingPrice(service.price)}`,
+		label: `${service.name} — ${formatBookingPrice(service.price)} · ${service.durationMinutes} мин`,
 	}))
 	const masterItems = masters.map(master => ({
 		value: master.masterId,
@@ -199,6 +204,7 @@ export function BookingDialog({
 				}
 				setMasterWindows(loaded)
 				setStepMinutes(loadedLimits.bookingStepMinutes)
+				setTimezone(loadedLimits.timezone)
 
 				const shouldAutoSelect =
 					(!booking || booking.masterId !== masterId) &&
@@ -212,7 +218,9 @@ export function BookingDialog({
 					windows: loaded,
 					bookings,
 					masterId,
-					fromDate: toDateString(new Date()),
+					fromDate: getSalonDateTime(new Date(), loadedLimits.timezone).date,
+					timezone: loadedLimits.timezone,
+					durationMinutes,
 					stepMinutes: loadedLimits.bookingStepMinutes,
 					currentBooking,
 				})
@@ -240,7 +248,7 @@ export function BookingDialog({
 		return () => {
 			cancelled = true
 		}
-	}, [masterId, booking, bookings, setDraft])
+	}, [masterId, booking, bookings, setDraft, durationMinutes])
 
 	function handleMasterChange(nextMasterId: string) {
 		setDraft(current => ({
@@ -669,6 +677,8 @@ export function BookingDialog({
 							windows={masterWindows}
 							bookings={bookings}
 							stepMinutes={stepMinutes}
+							timezone={timezone}
+							durationMinutes={durationMinutes}
 							currentBooking={booking}
 							loading={windowsLoading}
 							errorMessage={windowsError}

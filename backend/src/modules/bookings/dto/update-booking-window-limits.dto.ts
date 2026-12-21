@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import {
   MAX_BOOKING_STEP_MINUTES,
   MIN_BOOKING_STEP_MINUTES,
@@ -39,4 +39,9 @@ export class UpdateBookingWindowLimitsDto {
     message: `Шаг записи не может превышать ${MAX_BOOKING_STEP_MINUTES} минут!`,
   })
   bookingStepMinutes?: number;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @MaxLength(100)
+  timezone?: string;
 }

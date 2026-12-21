@@ -12,6 +12,7 @@ export type TBooking = {
   serviceId: string | null;
   serviceName: string;
   servicePrice: number;
+  serviceDurationMinutes: number;
   masterId: string | null;
   masterName: string;
   date: string;
@@ -48,5 +49,6 @@ export type TBookingWindowLimits = {
   globalMin: number;
   globalMax: number;
   bookingStepMinutes: number;
+  timezone: string;
   masters: TMasterBookingWindowLimits[];
 };

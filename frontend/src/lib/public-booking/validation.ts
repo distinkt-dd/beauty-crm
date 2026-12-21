@@ -39,6 +39,7 @@ const serviceSchema = z.object({
 	name: z.string().min(1),
 	description: z.string().nullable(),
 	price: z.number().int(),
+	durationMinutes: z.number().int().positive(),
 	photos: z.array(servicePhotoSchema),
 	createdAt: timestampSchema,
 	updatedAt: timestampSchema,
@@ -49,6 +50,7 @@ const publicSalonSchema = z.object({
 	name: z.string().min(1),
 	slug: z.string().min(1),
 	bookingStepMinutes: z.number().int().positive(),
+	timezone: z.string().min(1),
 	services: z.array(serviceSchema),
 	masters: z.array(
 		z.object({
@@ -81,11 +83,13 @@ const publicBookingSlotSchema = z.object({
 	masterId: z.string().nullable(),
 	date: z.string().min(1),
 	startTime: z.string().min(1),
+	serviceDurationMinutes: z.number().int().positive(),
 	status: bookingStatusSchema,
 })
 
 const publicScheduleSchema = z.object({
 	stepMinutes: z.number().int().positive(),
+	timezone: z.string().min(1),
 	windows: z.array(bookingWindowSchema),
 	bookings: z.array(publicBookingSlotSchema),
 })
@@ -99,6 +103,7 @@ const publicBookingSchema = z.object({
 	serviceId: z.string().nullable(),
 	serviceName: z.string().min(1),
 	servicePrice: z.number().int(),
+	serviceDurationMinutes: z.number().int().positive(),
 	masterId: z.string().nullable(),
 	masterName: z.string().min(1),
 	date: z.string().min(1),

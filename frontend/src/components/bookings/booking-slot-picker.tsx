@@ -15,6 +15,7 @@ import {
 	formatMonthTitle,
 	formatTime,
 	getBookingSlotPeriod,
+	getSalonDateTime,
 	getBookingSlotsForDate,
 	toDateString,
 	type BookingSlotBooking,
@@ -30,6 +31,8 @@ export function BookingSlotPicker({
 	windows,
 	bookings,
 	stepMinutes,
+	durationMinutes,
+	timezone,
 	currentBooking,
 	loading,
 	errorMessage,
@@ -48,6 +51,8 @@ export function BookingSlotPicker({
 	windows: BookingWindow[]
 	bookings: BookingSlotBooking[]
 	stepMinutes: number
+	durationMinutes?: number
+	timezone: string
 	currentBooking: BookingSlotBooking | null
 	loading: boolean
 	errorMessage: string | null
@@ -64,7 +69,8 @@ export function BookingSlotPicker({
 	const year = monthDate.getFullYear()
 	const month = monthDate.getMonth()
 	const daysInMonth = new Date(year, month + 1, 0).getDate()
-	const todayKey = toDateString(new Date())
+	const now = new Date()
+	const todayKey = getSalonDateTime(now, timezone).date
 
 	const days = Array.from(
 		{ length: daysInMonth },
@@ -78,13 +84,16 @@ export function BookingSlotPicker({
 				masterId,
 				date: selectedDate,
 				stepMinutes,
+				durationMinutes,
+				timezone,
+				now,
 				currentBooking,
 			})
 		: []
 	const groupedSlots = BOOKING_SLOT_PERIODS.map(period => ({
 		...period,
 		slots: selectedDaySlots.filter(
-			slot => getBookingSlotPeriod(slot.time) === period.id,
+			slot => !slot.occupied && getBookingSlotPeriod(slot.time) === period.id,
 		),
 	})).filter(group => group.slots.length > 0)
 
@@ -141,8 +150,7 @@ export function BookingSlotPicker({
 							</span>
 						</>
 					) : null}
-					. Шаг записи — {stepMinutes} мин. Занятые слоты отметить
-					нельзя.
+					. Шаг записи — {stepMinutes} мин. Время салона: {timezone}.
 				</p>
 			</div>
 
@@ -191,6 +199,9 @@ export function BookingSlotPicker({
 							masterId,
 							date: dayKey,
 							stepMinutes,
+							durationMinutes,
+							timezone,
+							now,
 							currentBooking,
 						})
 						const hasAvailableSlot = slots.some(
@@ -254,7 +265,7 @@ export function BookingSlotPicker({
 					</p>
 				) : groupedSlots.length === 0 ? (
 					<p className='rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground'>
-						На выбранную дату у мастера нет окон записи.
+						На выбранную дату нет свободного времени для этой услуги.
 					</p>
 				) : (
 					groupedSlots.map(group => (

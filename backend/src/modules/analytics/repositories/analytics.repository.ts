@@ -12,6 +12,7 @@ const ANALYTICS_BOOKING_SELECT = {
   clientPhone: true,
   serviceName: true,
   servicePrice: true,
+  serviceDurationMinutes: true,
   masterId: true,
   masterName: true,
   date: true,
@@ -42,6 +43,7 @@ const MEMBERSHIP_CONTEXT_SELECT = {
       id: true,
       name: true,
       bookingStepMinutes: true,
+      timezone: true,
     },
   },
 } as const satisfies Prisma.SalonMembershipSelect;

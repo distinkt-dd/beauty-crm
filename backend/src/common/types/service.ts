@@ -11,6 +11,7 @@ export type TService = {
   name: string;
   description: string | null;
   price: number;
+  durationMinutes: number;
   photos: TServicePhoto[];
   createdAt: Date;
   updatedAt: Date;

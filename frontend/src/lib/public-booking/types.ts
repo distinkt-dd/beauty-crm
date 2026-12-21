@@ -22,12 +22,14 @@ export type PublicSalon = {
 	name: string
 	slug: string
 	bookingStepMinutes: number
+	timezone: string
 	services: Service[]
 	masters: PublicSalonMaster[]
 }
 
 export type PublicSchedule = {
 	stepMinutes: number
+	timezone: string
 	windows: BookingWindow[]
 	bookings: BookingSlotBooking[]
 }
