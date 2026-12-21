@@ -50,6 +50,7 @@ const BOOKING_ROW: TAnalyticsBookingRow = {
   clientPhone: '+79990000001',
   serviceName: 'Маникюр',
   servicePrice: 3000,
+  serviceDurationMinutes: 30,
   masterId: 'master-1',
   masterName: 'Анна',
   date: '2026-12-18',
