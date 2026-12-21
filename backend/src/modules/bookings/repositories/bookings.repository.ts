@@ -3,6 +3,10 @@ import type {
   TBooking,
   TBookingWindow,
 } from '../../../common/types/booking.js';
+import type {
+  TPublicBookingSlot,
+  TPublicSalon,
+} from '../../../common/types/public-booking.js';
 import {
   BookingStatus,
   Prisma,
@@ -70,6 +74,62 @@ const MEMBERSHIP_CONTEXT_SELECT = {
     },
   },
 } as const satisfies Prisma.SalonMembershipSelect;
+
+const PUBLIC_SALON_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  bookingStepMinutes: true,
+  services: {
+    select: {
+      id: true,
+      salonId: true,
+      name: true,
+      description: true,
+      price: true,
+      photos: {
+        select: {
+          id: true,
+          url: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      },
+      createdAt: true,
+      updatedAt: true,
+    },
+    orderBy: { createdAt: 'asc' },
+  },
+  memberships: {
+    where: { role: SalonRole.MASTER },
+    select: {
+      id: true,
+      user: {
+        select: {
+          name: true,
+          email: true,
+          showcasePhotos: {
+            select: {
+              id: true,
+              url: true,
+            },
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+      },
+    },
+    orderBy: { createdAt: 'asc' },
+  },
+} as const satisfies Prisma.SalonSelect;
+
+const PUBLIC_SLOT_SELECT = {
+  id: true,
+  masterId: true,
+  date: true,
+  startTime: true,
+  status: true,
+} as const satisfies Prisma.BookingSelect;
 
 type TWindowRow = Prisma.BookingWindowGetPayload<{
   select: typeof WINDOW_SELECT;
@@ -156,6 +216,84 @@ export class BookingsRepository {
       },
       select: MEMBERSHIP_CONTEXT_SELECT,
       orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async findSalonBySlug(
+    slug: string,
+  ): Promise<{ id: string; bookingStepMinutes: number } | null> {
+    return this.prismaService.salon.findUnique({
+      where: { slug },
+      select: { id: true, bookingStepMinutes: true },
+    });
+  }
+
+  async findPublicSalonBySlug(slug: string): Promise<TPublicSalon | null> {
+    const salon = await this.prismaService.salon.findUnique({
+      where: { slug },
+      select: PUBLIC_SALON_SELECT,
+    });
+    if (!salon) {
+      return null;
+    }
+
+    return {
+      id: salon.id,
+      name: salon.name,
+      slug: salon.slug,
+      bookingStepMinutes: salon.bookingStepMinutes,
+      services: salon.services,
+      masters: salon.memberships.map((membership) => ({
+        id: membership.id,
+        name: membership.user.name ?? membership.user.email,
+        showcasePhotos: membership.user.showcasePhotos,
+      })),
+    };
+  }
+
+  async findPublicSchedule(
+    salonId: string,
+    masterId?: string,
+  ): Promise<{
+    windows: TBookingWindow[];
+    bookings: TPublicBookingSlot[];
+  }> {
+    const [windows, bookings] = await Promise.all([
+      this.prismaService.bookingWindow.findMany({
+        where: {
+          salonId,
+          ...(masterId ? { masterId } : {}),
+        },
+        select: WINDOW_SELECT,
+        orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+      }),
+      this.prismaService.booking.findMany({
+        where: {
+          salonId,
+          ...(masterId ? { masterId } : {}),
+          status: {
+            notIn: [BookingStatus.CANCELLED, BookingStatus.NO_SHOW],
+          },
+        },
+        select: PUBLIC_SLOT_SELECT,
+      }),
+    ]);
+
+    return {
+      windows: windows.map(toBookingWindow),
+      bookings,
+    };
+  }
+
+  async findBookingsByPhone(
+    salonId: string,
+    clientPhone: string,
+  ): Promise<TBooking[]> {
+    return this.prismaService.booking.findMany({
+      where: { salonId, clientPhone },
+      select: BOOKING_SELECT,
+      orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
+      take: 50,
     });
   }
 

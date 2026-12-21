@@ -17,7 +17,7 @@ import {
 	getBookingSlotPeriod,
 	getBookingSlotsForDate,
 	toDateString,
-	type Booking,
+	type BookingSlotBooking,
 	type BookingWindow,
 } from '@/lib/bookings'
 import { cn } from '@/lib/utils'
@@ -46,9 +46,9 @@ export function BookingSlotPicker({
 	masterId: string
 	masterName: string | null
 	windows: BookingWindow[]
-	bookings: Booking[]
+	bookings: BookingSlotBooking[]
 	stepMinutes: number
-	currentBooking: Booking | null
+	currentBooking: BookingSlotBooking | null
 	loading: boolean
 	errorMessage: string | null
 	monthDate: Date

@@ -1,6 +1,7 @@
 'use client'
 
 import {
+	CalendarClockIcon,
 	CalendarDaysIcon,
 	CheckCircle2Icon,
 	Clock3Icon,
@@ -13,6 +14,7 @@ import {
 import { useEffect, useState } from 'react'
 
 import { BookingDialog } from '@/components/bookings/booking-dialog'
+import { BookingRescheduleDialog } from '@/components/bookings/booking-reschedule-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -67,6 +69,9 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 		booking: Booking | null
 	} | null>(null)
 	const [cancelTarget, setCancelTarget] = useState<Booking | null>(null)
+	const [rescheduleTarget, setRescheduleTarget] = useState<Booking | null>(
+		null,
+	)
 
 	useEffect(() => {
 		let cancelled = false
@@ -116,6 +121,29 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 		})
 	}
 
+	async function handleConfirm(booking: Booking) {
+		setErrorMessage(null)
+		try {
+			const updated = await bookingsApi.updateBooking(booking.id, {
+				status: 'CONFIRMED',
+			})
+			handleSaved(updated)
+			toast.add({
+				title: 'Запись подтверждена',
+				description: `${booking.clientName} · ${formatBookingDate(booking.date)} в ${formatTime(booking.startTime)}`,
+				type: 'success',
+			})
+		} catch (error) {
+			const message = getBookingsErrorMessage(error)
+			setErrorMessage(message)
+			toast.add({
+				title: 'Не удалось подтвердить запись',
+				description: message,
+				type: 'error',
+			})
+		}
+	}
+
 	async function handleCancel(booking: Booking) {
 		setErrorMessage(null)
 		try {
@@ -158,7 +186,7 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 					<p className='text-sm text-muted-foreground'>
 						{isOwner
 							? 'Все записи клиентов салона: время, услуга, мастер, контакты и пожелания.'
-							: 'Ваши записи клиентов. Журнал доступен только для просмотра.'}
+							: 'Ваши записи клиентов: можно подтвердить, перенести или отменить запись.'}
 					</p>
 				</div>
 				{isOwner && (
@@ -181,8 +209,9 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 						className='mt-0.5 size-4 shrink-0'
 					/>
 					<p>
-						Мастер видит назначенные ему записи. Создавать, редактировать
-						и отменять записи может только владелец салона.
+						Мастер видит назначенные ему записи и может подтверждать,
+						переносить или отменять их. Контактные данные, услугу и
+						мастера изменяет владелец салона.
 					</p>
 				</div>
 			)}
@@ -327,17 +356,18 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 												<TableHead>Мастер</TableHead>
 												<TableHead>Пожелания</TableHead>
 												<TableHead>Статус</TableHead>
-												{isOwner && (
-													<TableHead className='pr-4 sm:pr-6'>
-														Действия
-													</TableHead>
-												)}
+												<TableHead className='pr-4 sm:pr-6'>
+													Действия
+												</TableHead>
 											</TableRow>
 										</TableHeader>
 										<TableBody>
 											{bookings.map(booking => {
 												const status =
 													BOOKING_STATUS_META[booking.status]
+												const canManage =
+													booking.status === 'CREATED' ||
+													booking.status === 'CONFIRMED'
 												return (
 													<TableRow key={booking.id}>
 														<TableCell className='pl-4 align-top sm:pl-6'>
@@ -414,8 +444,8 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 																{status.label}
 															</Badge>
 														</TableCell>
-														{isOwner && (
-															<TableCell className='pr-4 align-top sm:pr-6'>
+														<TableCell className='pr-4 align-top sm:pr-6'>
+															{isOwner ? (
 																<div className='flex flex-wrap items-center gap-1.5'>
 																	<Button
 																		type='button'
@@ -455,8 +485,69 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 																		</Button>
 																	)}
 																</div>
-															</TableCell>
-														)}
+															) : canManage ? (
+																<div className='flex flex-wrap items-center gap-1.5'>
+																	{booking.status ===
+																		'CREATED' && (
+																		<Button
+																			type='button'
+																			size='sm'
+																			variant='outline'
+																			onClick={() =>
+																				void handleConfirm(
+																					booking,
+																				)
+																			}
+																			className='rounded-lg text-success hover:text-success'
+																		>
+																			<CheckCircle2Icon
+																				aria-hidden='true'
+																				className='size-3.5'
+																			/>
+																			Подтвердить
+																		</Button>
+																	)}
+																	<Button
+																		type='button'
+																		size='sm'
+																		variant='outline'
+																		onClick={() =>
+																			setRescheduleTarget(
+																				booking,
+																			)
+																		}
+																		className='rounded-lg'
+																	>
+																		<CalendarClockIcon
+																			aria-hidden='true'
+																			className='size-3.5'
+																		/>
+																		Перенести
+																	</Button>
+																	<Button
+																		type='button'
+																		size='sm'
+																		variant='outline'
+																		onClick={() =>
+																			setCancelTarget(
+																				booking,
+																			)
+																		}
+																		className='rounded-lg text-destructive hover:text-destructive'
+																	>
+																		<XCircleIcon
+																			aria-hidden='true'
+																			className='size-3.5'
+																		/>
+																		Отменить
+																	</Button>
+																</div>
+															) : (
+																<span className='text-muted-foreground'>
+																	—
+																</span>
+															)}
+														</TableCell>
 													</TableRow>
 												)
 											})}
@@ -476,6 +567,15 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 					masters={masters}
 					bookings={bookings}
 					onClose={() => setDialogTarget(null)}
+					onSaved={handleSaved}
+				/>
+			)}
+
+			{rescheduleTarget && !isOwner && (
+				<BookingRescheduleDialog
+					booking={rescheduleTarget}
+					bookings={bookings}
+					onClose={() => setRescheduleTarget(null)}
 					onSaved={handleSaved}
 				/>
 			)}

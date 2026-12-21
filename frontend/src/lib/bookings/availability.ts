@@ -17,6 +17,11 @@ export type BookingSlot = {
 	occupied: boolean
 }
 
+export type BookingSlotBooking = Pick<
+	Booking,
+	'id' | 'masterId' | 'date' | 'startTime' | 'status'
+>
+
 export function timeToMinutes(value: string): number {
 	const [hours, minutes] = value.split(':').map(Number)
 	return hours * 60 + minutes
@@ -69,11 +74,11 @@ export function getBookingSlotPeriod(time: string): BookingSlotPeriodId {
 
 export function getBookingSlotsForDate(params: {
 	windows: BookingWindow[]
-	bookings: Booking[]
+	bookings: BookingSlotBooking[]
 	masterId: string
 	date: string
 	stepMinutes?: number
-	currentBooking?: Booking | null
+	currentBooking?: BookingSlotBooking | null
 }): BookingSlot[] {
 	const { windows, bookings, masterId, date, currentBooking } = params
 	const step = normalizeBookingStepMinutes(params.stepMinutes)
@@ -124,11 +129,11 @@ export function getBookingSlotsForDate(params: {
 
 export function getAvailableTimesForDate(params: {
 	windows: BookingWindow[]
-	bookings: Booking[]
+	bookings: BookingSlotBooking[]
 	masterId: string
 	date: string
 	stepMinutes?: number
-	currentBooking?: Booking | null
+	currentBooking?: BookingSlotBooking | null
 }): string[] {
 	return getBookingSlotsForDate(params)
 		.filter(slot => !slot.occupied)
@@ -137,11 +142,11 @@ export function getAvailableTimesForDate(params: {
 
 export function getFirstAvailableDate(params: {
 	windows: BookingWindow[]
-	bookings: Booking[]
+	bookings: BookingSlotBooking[]
 	masterId: string
 	fromDate: string
 	stepMinutes?: number
-	currentBooking?: Booking | null
+	currentBooking?: BookingSlotBooking | null
 }): string | null {
 	const { windows, bookings, masterId, fromDate, currentBooking } = params
 	const dates = new Set(

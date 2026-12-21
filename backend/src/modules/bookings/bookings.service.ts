@@ -6,13 +6,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TBooking } from '../../common/types/booking.js';
+import type {
+  TPublicBooking,
+  TPublicSalon,
+  TPublicSchedule,
+} from '../../common/types/public-booking.js';
 import {
   BookingStatus,
   SalonRole,
 } from '../../generated/prisma/client.js';
+import { normalizePhone } from '../auth/dto/registration-user.dto.js';
 import { isTimeAlignedToStep } from './booking-time.js';
 import { CreateBookingDto } from './dto/create-booking.dto.js';
+import { CreatePublicBookingDto } from './dto/create-public-booking.dto.js';
 import { UpdateBookingDto } from './dto/update-booking.dto.js';
+import { UpdatePublicBookingDto } from './dto/update-public-booking.dto.js';
 import {
   BookingsRepository,
   type TBookingMembershipContext,
@@ -45,6 +53,18 @@ function isActiveStatus(status: BookingStatus): boolean {
 function normalizeOptionalText(value: string | null | undefined): string | null {
   const trimmed = value?.trim();
   return trimmed ? trimmed : null;
+}
+
+const PHONE_FORMAT = /^\+7\d{10}$/;
+
+function normalizePublicPhone(value: unknown): string {
+  const normalized = normalizePhone(value);
+  if (typeof normalized !== 'string' || !PHONE_FORMAT.test(normalized)) {
+    throw new BadRequestException(
+      'Телефон должен быть указан в формате +7XXXXXXXXXX!',
+    );
+  }
+  return normalized;
 }
 
 @Injectable()
@@ -141,13 +161,42 @@ export class BookingsService {
     bookingId: string,
     dto: UpdateBookingDto,
   ): Promise<TBooking> {
-    const membership = await this.getOwnerMembership(userId);
+    const membership = await this.getMembership(userId);
     const booking = await this.bookingsRepository.findBooking(
       membership.salonId,
       bookingId,
     );
     if (!booking) {
       throw new NotFoundException('Запись не найдена!');
+    }
+
+    if (membership.role === SalonRole.MASTER) {
+      if (booking.masterId !== membership.id) {
+        throw new ForbiddenException(
+          'Недостаточно прав для изменения чужой записи!',
+        );
+      }
+      const hasForbiddenChanges =
+        dto.clientName !== undefined ||
+        dto.clientPhone !== undefined ||
+        dto.clientEmail !== undefined ||
+        dto.serviceId !== undefined ||
+        dto.masterId !== undefined ||
+        dto.wishes !== undefined;
+      if (hasForbiddenChanges) {
+        throw new ForbiddenException(
+          'Мастер может только подтвердить, перенести или отменить запись!',
+        );
+      }
+      if (
+        dto.status !== undefined &&
+        dto.status !== BookingStatus.CONFIRMED &&
+        dto.status !== BookingStatus.CANCELLED
+      ) {
+        throw new ForbiddenException(
+          'Мастер может только подтвердить, перенести или отменить запись!',
+        );
+      }
     }
 
     const hasChanges =
@@ -273,6 +322,228 @@ export class BookingsService {
         : {}),
       ...(dto.status !== undefined ? { status: dto.status } : {}),
     });
+  }
+
+  async getPublicSalon(slug: string): Promise<TPublicSalon> {
+    const salon = await this.bookingsRepository.findPublicSalonBySlug(slug);
+    if (!salon) {
+      throw new NotFoundException('Салон не найден!');
+    }
+    return salon;
+  }
+
+  async getPublicSchedule(
+    slug: string,
+    masterId?: string,
+  ): Promise<TPublicSchedule> {
+    const salon = await this.bookingsRepository.findSalonBySlug(slug);
+    if (!salon) {
+      throw new NotFoundException('Салон не найден!');
+    }
+
+    const targetMasterId = masterId?.trim() || undefined;
+    if (targetMasterId) {
+      const master = await this.bookingsRepository.findMaster(
+        salon.id,
+        targetMasterId,
+      );
+      if (!master) {
+        throw new NotFoundException('Мастер не найден!');
+      }
+    }
+
+    const schedule = await this.bookingsRepository.findPublicSchedule(
+      salon.id,
+      targetMasterId,
+    );
+    return {
+      stepMinutes: salon.bookingStepMinutes,
+      ...schedule,
+    };
+  }
+
+  async getPublicClientBookings(
+    slug: string,
+    phone: unknown,
+  ): Promise<TPublicBooking[]> {
+    const clientPhone = normalizePublicPhone(phone);
+    const salon = await this.bookingsRepository.findSalonBySlug(slug);
+    if (!salon) {
+      throw new NotFoundException('Салон не найден!');
+    }
+    return this.bookingsRepository.findBookingsByPhone(
+      salon.id,
+      clientPhone,
+    );
+  }
+
+  async createPublicBooking(
+    slug: string,
+    dto: CreatePublicBookingDto,
+  ): Promise<TPublicBooking> {
+    const salon = await this.bookingsRepository.findSalonBySlug(slug);
+    if (!salon) {
+      throw new NotFoundException('Салон не найден!');
+    }
+    if (!isValidDateString(dto.date)) {
+      throw new BadRequestException('Укажите корректную дату записи!');
+    }
+
+    const service = await this.bookingsRepository.findService(
+      salon.id,
+      dto.serviceId,
+    );
+    if (!service) {
+      throw new NotFoundException('Услуга не найдена!');
+    }
+    const master = await this.bookingsRepository.findMaster(
+      salon.id,
+      dto.masterId,
+    );
+    if (!master) {
+      throw new NotFoundException('Мастер не найден!');
+    }
+
+    await this.ensureSlotAvailable({
+      salonId: salon.id,
+      stepMinutes: salon.bookingStepMinutes,
+      masterId: master.id,
+      date: dto.date,
+      startTime: dto.startTime,
+    });
+
+    return this.bookingsRepository.createBooking({
+      salonId: salon.id,
+      clientName: dto.clientName,
+      clientPhone: normalizePublicPhone(dto.clientPhone),
+      clientEmail: normalizeOptionalText(dto.clientEmail),
+      serviceId: service.id,
+      serviceName: service.name,
+      servicePrice: service.price,
+      masterId: master.id,
+      masterName: master.name,
+      date: dto.date,
+      startTime: dto.startTime,
+      wishes: normalizeOptionalText(dto.wishes),
+      status: BookingStatus.CREATED,
+    });
+  }
+
+  async updatePublicBooking(
+    slug: string,
+    bookingId: string,
+    dto: UpdatePublicBookingDto,
+  ): Promise<TPublicBooking> {
+    const salon = await this.bookingsRepository.findSalonBySlug(slug);
+    if (!salon) {
+      throw new NotFoundException('Салон не найден!');
+    }
+    const clientPhone = normalizePublicPhone(dto.clientPhone);
+    const booking = await this.bookingsRepository.findBooking(
+      salon.id,
+      bookingId,
+    );
+    if (!booking || booking.clientPhone !== clientPhone) {
+      throw new NotFoundException('Запись не найдена!');
+    }
+    if (!isActiveStatus(booking.status)) {
+      throw new ConflictException(
+        'Нельзя изменить отменённую или завершённую запись!',
+      );
+    }
+
+    if (dto.status === BookingStatus.CANCELLED) {
+      return this.bookingsRepository.updateBooking(booking.id, {
+        status: BookingStatus.CANCELLED,
+      });
+    }
+
+    const hasScheduleChanges =
+      dto.date !== undefined ||
+      dto.startTime !== undefined ||
+      dto.masterId !== undefined;
+    if (!hasScheduleChanges) {
+      throw new BadRequestException('Укажите новую дату и время записи!');
+    }
+
+    const nextDate = dto.date ?? booking.date;
+    if (!isValidDateString(nextDate)) {
+      throw new BadRequestException('Укажите корректную дату записи!');
+    }
+    const nextStartTime = dto.startTime ?? booking.startTime;
+
+    const master =
+      dto.masterId !== undefined
+        ? await this.bookingsRepository.findMaster(salon.id, dto.masterId)
+        : null;
+    if (dto.masterId !== undefined && !master) {
+      throw new NotFoundException('Мастер не найден!');
+    }
+    const nextMasterId = master?.id ?? booking.masterId;
+    if (!nextMasterId) {
+      throw new BadRequestException('Выберите мастера!');
+    }
+
+    await this.ensureSlotAvailable({
+      salonId: salon.id,
+      stepMinutes: salon.bookingStepMinutes,
+      masterId: nextMasterId,
+      date: nextDate,
+      startTime: nextStartTime,
+      excludeBookingId: booking.id,
+    });
+
+    return this.bookingsRepository.updateBooking(booking.id, {
+      ...(master
+        ? { masterId: master.id, masterName: master.name }
+        : {}),
+      date: nextDate,
+      startTime: nextStartTime,
+    });
+  }
+
+  private async ensureSlotAvailable(params: {
+    salonId: string;
+    stepMinutes: number;
+    masterId: string;
+    date: string;
+    startTime: string;
+    excludeBookingId?: string;
+  }): Promise<void> {
+    const {
+      salonId,
+      stepMinutes,
+      masterId,
+      date,
+      startTime,
+      excludeBookingId,
+    } = params;
+    if (!isTimeAlignedToStep(startTime, stepMinutes)) {
+      throw new BadRequestException(
+        `Время записи должно быть кратно шагу записи — ${stepMinutes} мин!`,
+      );
+    }
+    const availableWindow =
+      await this.bookingsRepository.findBookingWindowForTime(
+        masterId,
+        date,
+        startTime,
+      );
+    if (!availableWindow) {
+      throw new ConflictException(
+        'У мастера нет окна записи на выбранные дату и время!',
+      );
+    }
+    const conflict = await this.bookingsRepository.findBookingConflict(
+      salonId,
+      masterId,
+      date,
+      startTime,
+      excludeBookingId,
+    );
+    if (conflict) {
+      throw new ConflictException('У мастера уже есть запись на это время!');
+    }
   }
 
   private async getMembership(

@@ -13,6 +13,7 @@ export {
 } from './availability'
 export type {
 	BookingSlot,
+	BookingSlotBooking,
 	BookingSlotPeriodId,
 } from './availability'
 export { bookingsApi, createBookingsApi, getBookingsErrorMessage } from './client'

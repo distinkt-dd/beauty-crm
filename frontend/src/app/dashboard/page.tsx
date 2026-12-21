@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Suspense } from 'react'
 
+import { PublicBookingLinkCard } from '@/components/dashboard/public-booking-link-card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -132,6 +133,13 @@ async function DashboardContent() {
 					</CardContent>
 				</Card>
 			</div>
+
+			{profile.salon && (
+				<PublicBookingLinkCard
+					salonName={profile.salon.name}
+					salonSlug={profile.salon.slug}
+				/>
+			)}
 		</section>
 	)
 }
