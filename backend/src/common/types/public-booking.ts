@@ -17,6 +17,7 @@ export type TPublicSalon = {
   slug: string;
   bookingStepMinutes: number;
   timezone: string;
+  canCreateBookings: boolean;
   services: TService[];
   masters: TPublicSalonMaster[];
 };

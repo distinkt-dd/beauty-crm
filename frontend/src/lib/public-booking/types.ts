@@ -23,6 +23,7 @@ export type PublicSalon = {
 	slug: string
 	bookingStepMinutes: number
 	timezone: string
+	canCreateBookings?: boolean
 	services: Service[]
 	masters: PublicSalonMaster[]
 }

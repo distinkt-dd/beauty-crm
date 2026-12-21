@@ -18,6 +18,7 @@ import { useMemo, useState, type DragEvent } from 'react'
 
 import { focusRing } from '@/components/landing/shared/focus-ring'
 import { Underline } from '@/components/landing/shared/underline'
+import { BookingBillingCard } from '@/components/modules/booking-billing-card'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Spinner } from '@/components/ui/spinner'
@@ -362,6 +363,8 @@ export function ModulesWorkspace() {
 					</div>
 				</div>
 			</div>
+
+			<BookingBillingCard />
 
 			{error && (
 				<div

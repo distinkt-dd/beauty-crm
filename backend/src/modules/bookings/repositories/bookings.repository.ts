@@ -1,3 +1,4 @@
+import { assertCanCreateBooking, billingEnabled, BOOKINGS_MODULE, subscriptionActive } from '../../billing/billing-policy.js';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { writeAudit } from '../../../common/audit.js';
 import type {
@@ -254,6 +255,10 @@ export class BookingsRepository {
       slug: salon.slug,
       bookingStepMinutes: salon.bookingStepMinutes,
       timezone: salon.timezone,
+      canCreateBookings: !billingEnabled() || subscriptionActive((await this.prismaService.moduleSubscription.findUnique({
+        where: { salonId_moduleCode: { salonId: salon.id, moduleCode: BOOKINGS_MODULE } },
+        select: { activeUntil: true },
+      }))?.activeUntil),
       services: salon.services,
       masters: salon.memberships.map((membership) => ({
         id: membership.id,
@@ -418,6 +423,7 @@ export class BookingsRepository {
     actorUserId: string | null,
   ): Promise<TBooking> {
     return this.prismaService.$transaction(async (tx) => {
+      await assertCanCreateBooking(tx, data.salonId);
       const booking = await tx.booking.create({ data, select: BOOKING_SELECT });
       await tx.bookingStatusHistory.create({
         data: {

@@ -14,6 +14,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import Link from 'next/link'
+
 import { BookingDialog } from '@/components/bookings/booking-dialog'
 import { BookingRescheduleDialog } from '@/components/bookings/booking-reschedule-dialog'
 import { Badge } from '@/components/ui/badge'
@@ -70,9 +72,11 @@ function sortBookings(items: Booking[]): Booking[] {
 
 export function BookingsJournal({
 	role,
+	canCreateBookings = true,
 	storageScope,
 }: {
 	role: ProfileRole
+	canCreateBookings?: boolean
 	storageScope: string
 }) {
 	const isOwner = role === 'OWNER'
@@ -282,7 +286,7 @@ export function BookingsJournal({
 							: 'Ваши записи клиентов: можно подтвердить, перенести, отменить запись или отметить неявку.'}
 					</p>
 				</div>
-				{isOwner && (
+				{isOwner && canCreateBookings && (
 					<Button
 						type='button'
 						disabled={loading}
@@ -294,6 +298,13 @@ export function BookingsJournal({
 					</Button>
 				)}
 			</div>
+
+			{isOwner && !canCreateBookings && (
+				<p className='rounded-xl border border-primary/15 bg-accent/50 px-3.5 py-3 text-sm text-accent-foreground'>
+					Новые записи недоступны без активной подписки. Ранее созданные записи можно редактировать.{' '}
+					<Link className='font-semibold underline' href='/dashboard/modules#booking-billing'>Управлять подпиской</Link>
+				</p>
+			)}
 
 			{!isOwner && (
 				<div className='flex items-start gap-2.5 rounded-xl border border-primary/15 bg-accent/50 px-3.5 py-3 text-sm text-accent-foreground'>
@@ -421,7 +432,7 @@ export function BookingsJournal({
 												: 'Когда владелец добавит для вас запись, она появится здесь.'}
 										</p>
 									</div>
-									{isOwner && (
+									{isOwner && canCreateBookings && (
 										<Button
 											type='button'
 											onClick={() =>

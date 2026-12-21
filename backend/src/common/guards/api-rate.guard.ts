@@ -18,6 +18,7 @@ const POLICIES = {
   register: { requests: 5, windowMs: 10 * MINUTE },
   invitation: { requests: 30, windowMs: MINUTE },
   'public-catalog': { requests: 90, windowMs: MINUTE },
+  billing: { requests: 35, windowMs: MINUTE },
   upload: { requests: 20, windowMs: MINUTE },
 } satisfies Record<string, RateLimit>;
 type Policy = keyof typeof POLICIES;

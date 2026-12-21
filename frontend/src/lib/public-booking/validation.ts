@@ -52,6 +52,7 @@ const publicSalonSchema = z.object({
 	slug: z.string().min(1),
 	bookingStepMinutes: z.number().int().positive(),
 	timezone: z.string().min(1),
+	canCreateBookings: z.boolean().optional(),
 	services: z.array(serviceSchema),
 	masters: z.array(
 		z.object({

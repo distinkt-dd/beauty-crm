@@ -211,13 +211,22 @@ export function PublicBookingClient({ salon }: { salon: PublicSalon }) {
 			</header>
 
 			<main className='mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:py-8'>
-				<PublicBookingForm
-					salon={salon}
-					phone={phone}
-					onPhoneChange={setPhone}
-					scheduleVersion={scheduleVersion}
-					onCreated={handleBookingCreated}
-				/>
+				{salon.canCreateBookings === false ? (
+					<section className='self-start rounded-2xl border border-border bg-card p-6'>
+						<h1 className='font-heading text-xl font-semibold'>Новые записи временно недоступны</h1>
+						<p className='mt-2 text-sm text-muted-foreground'>
+							Свяжитесь с салоном, чтобы записаться. Если у вас уже есть запись, воспользуйтесь кодом доступа.
+						</p>
+					</section>
+				) : (
+					<PublicBookingForm
+						salon={salon}
+						phone={phone}
+						onPhoneChange={setPhone}
+						scheduleVersion={scheduleVersion}
+						onCreated={handleBookingCreated}
+					/>
+				)}
 
 				<ClientBookingsPanel
 										key={loadedCode}

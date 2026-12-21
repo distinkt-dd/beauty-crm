@@ -31,9 +31,11 @@ type BookingsTab = 'journal' | 'windows'
 
 export function BookingsPanel({
 	role,
+	canCreateBookings,
 	storageScope,
 }: {
 	role: ProfileRole
+	canCreateBookings?: boolean
 	storageScope: string
 }) {
 	const { hydrated: modulesHydrated, isConnected } = useModules()
@@ -140,7 +142,7 @@ export function BookingsPanel({
 					</TabsTrigger>
 				</TabsList>
 				<TabsContent value='journal'>
-					<BookingsJournal role={role} storageScope={storageScope} />
+					<BookingsJournal role={role} canCreateBookings={canCreateBookings} storageScope={storageScope} />
 				</TabsContent>
 				<TabsContent value='windows'>
 					<BookingWindowsPanel
