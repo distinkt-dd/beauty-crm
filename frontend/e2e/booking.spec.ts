@@ -82,6 +82,9 @@ test('customer resumes a draft, books a real slot, manages it by access code, an
         await expect(page.getByRole('heading', { name: 'Выберите дату и время' })).toBeVisible()
     }
     await dateButton.click()
+    // 12:30 falls inside the window, but the 60-minute visit ends after 13:00.
+    const shortSlot = page.getByRole('button', { name: '12:30', exact: true })
+    await expect(shortSlot.and(page.locator(':enabled'))).toHaveCount(0)
     await page.getByRole('button', { name: '10:00', exact: true }).click()
     const created = page.waitForResponse((response) =>
         response.request().method() === 'POST' && response.url().endsWith('/bookings'),
