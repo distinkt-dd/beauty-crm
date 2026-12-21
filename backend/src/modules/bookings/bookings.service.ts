@@ -8,6 +8,7 @@ import {
 import type { TBooking } from '../../common/types/booking.js';
 import type {
   TPublicBooking,
+  TPublicBookingReceipt,
   TPublicSalon,
   TPublicSchedule,
 } from '../../common/types/public-booking.js';
@@ -25,6 +26,12 @@ import {
   minutesToTime,
   timeToMinutes,
 } from './booking-time.js';
+import {
+  issuePublicAccess,
+  parsePublicAccess,
+  publicAccessNotFound,
+  toPublicBooking,
+} from './public-booking-access.js';
 import { CreateBookingDto } from './dto/create-booking.dto.js';
 import { CreatePublicBookingDto } from './dto/create-public-booking.dto.js';
 import { UpdateBookingDto } from './dto/update-booking.dto.js';
@@ -347,25 +354,20 @@ export class BookingsService {
     };
   }
 
-  async getPublicClientBookings(
-    slug: string,
-    phone: unknown,
-  ): Promise<TPublicBooking[]> {
-    const clientPhone = normalizePublicPhone(phone);
-    const salon = await this.bookingsRepository.findSalonBySlug(slug);
-    if (!salon) {
-      throw new NotFoundException('Салон не найден!');
-    }
-    return this.bookingsRepository.findBookingsByPhone(
-      salon.id,
-      clientPhone,
-    );
+  private async getAuthorizedPublicBooking(slug: string, bookingId: string, authorization: unknown): Promise<TBooking> {
+    const hash = parsePublicAccess(bookingId, authorization);
+    const booking = await this.bookingsRepository.findBookingWithPublicAccess(slug, bookingId, hash, new Date());
+    if (!booking) throw publicAccessNotFound();
+    return booking;
+  }
+  async getPublicBooking(slug: string, bookingId: string, authorization: unknown): Promise<TPublicBooking> {
+    return toPublicBooking(await this.getAuthorizedPublicBooking(slug, bookingId, authorization));
   }
 
   async createPublicBooking(
     slug: string,
     dto: CreatePublicBookingDto,
-  ): Promise<TPublicBooking> {
+  ): Promise<TPublicBookingReceipt> {
     const salon = await this.bookingsRepository.findSalonBySlug(slug);
     if (!salon) {
       throw new NotFoundException('Салон не найден!');
@@ -399,7 +401,8 @@ export class BookingsService {
       durationMinutes: service.durationMinutes,
     });
 
-    return this.saveBooking(() =>
+    const { secret, publicAccessTokenHash, publicAccessExpiresAt } = issuePublicAccess();
+    const booking = await this.saveBooking(() =>
       this.bookingsRepository.createBooking({
         salonId: salon.id,
         clientName: dto.clientName,
@@ -415,27 +418,22 @@ export class BookingsService {
         startTime: dto.startTime,
         wishes: normalizeOptionalText(dto.wishes),
         status: BookingStatus.CREATED,
+        publicAccessTokenHash,
+        publicAccessExpiresAt,
       }, null),
     );
+    return { ...toPublicBooking(booking), accessCode: booking.id + '.' + secret, accessExpiresAt: publicAccessExpiresAt };
   }
 
   async updatePublicBooking(
     slug: string,
     bookingId: string,
     dto: UpdatePublicBookingDto,
+    authorization: unknown,
   ): Promise<TPublicBooking> {
+    const booking = await this.getAuthorizedPublicBooking(slug, bookingId, authorization);
     const salon = await this.bookingsRepository.findSalonBySlug(slug);
-    if (!salon) {
-      throw new NotFoundException('Салон не найден!');
-    }
-    const clientPhone = normalizePublicPhone(dto.clientPhone);
-    const booking = await this.bookingsRepository.findBooking(
-      salon.id,
-      bookingId,
-    );
-    if (!booking || booking.clientPhone !== clientPhone) {
-      throw new NotFoundException('Запись не найдена!');
-    }
+    if (!salon || salon.id !== booking.salonId) throw publicAccessNotFound();
     if (!canPublicChangeBooking(booking.status)) {
       throw new ConflictException(
         'Нельзя изменить отменённую или завершённую запись!',
@@ -443,11 +441,11 @@ export class BookingsService {
     }
 
     if (dto.status === BookingStatus.CANCELLED) {
-      return this.saveBooking(() =>
+      return toPublicBooking(await this.saveBooking(() =>
         this.bookingsRepository.updateBooking(booking.id, {
           status: BookingStatus.CANCELLED,
         }, booking, null),
-      );
+      ));
     }
 
     const hasScheduleChanges =
@@ -487,7 +485,7 @@ export class BookingsService {
       excludeBookingId: booking.id,
     });
 
-    return this.saveBooking(() =>
+    return toPublicBooking(await this.saveBooking(() =>
       this.bookingsRepository.updateBooking(booking.id, {
         ...(master
           ? { masterId: master.id, masterName: master.name }
@@ -495,7 +493,7 @@ export class BookingsService {
         date: nextDate,
         startTime: nextStartTime,
       }, booking, null),
-    );
+    ));
   }
 
   private async saveBooking<T>(operation: () => Promise<T>): Promise<T> {

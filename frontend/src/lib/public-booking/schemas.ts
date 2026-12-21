@@ -109,7 +109,6 @@ export const createPublicBookingSchema = z.object({
 })
 
 export const updatePublicBookingSchema = z.object({
-	clientPhone: publicPhoneSchema,
 	masterId: z.string().min(1, { error: 'Выберите мастера!' }).optional(),
 	date: publicDateSchema.optional(),
 	startTime: publicTimeSchema.optional(),

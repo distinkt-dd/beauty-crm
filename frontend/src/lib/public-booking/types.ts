@@ -46,11 +46,12 @@ export type CreatePublicBookingPayload = {
 }
 
 export type UpdatePublicBookingPayload = {
-	clientPhone: string
 	masterId?: string
 	date?: string
 	startTime?: string
 	status?: Extract<BookingStatus, 'CANCELLED'>
 }
 
-export type PublicBooking = Booking
+export type PublicBooking = Pick<Booking, 'id' | 'serviceId' | 'serviceName' | 'servicePrice' | 'serviceDurationMinutes' | 'masterId' | 'masterName' | 'date' | 'startTime' | 'status'>
+
+export type PublicBookingReceipt = PublicBooking & { accessCode: string; accessExpiresAt: string }
