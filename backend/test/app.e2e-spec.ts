@@ -14,6 +14,7 @@ if (databaseUrl) {
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol) ||
     !localHosts.includes(url.hostname) ||
+    url.search !== '' ||
     !/^\/[a-z0-9_]+_(?:test|e2e)$/i.test(url.pathname)
   ) {
     throw new Error(
