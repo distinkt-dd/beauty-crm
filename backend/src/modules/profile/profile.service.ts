@@ -5,11 +5,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { TUserProfile } from '../../common/types/profile.js';
+import type {
+  TInvitationInfo,
+  TUserProfile,
+} from '../../common/types/profile.js';
 import { buildSalonSlug } from '../../common/utils/salon-slug.js';
 import { SalonRole } from '../../generated/prisma/client.js';
 import { MAX_SHOWCASE_PHOTOS } from '../uploads/uploads.constants.js';
 import { UploadsService } from '../uploads/uploads.service.js';
+import { AcceptInvitationDto } from './dto/accept-invitation.dto.js';
 import { JoinSalonDto } from './dto/join-salon.dto.js';
 import { SetupProfileDto } from './dto/setup-profile.dto.js';
 import { UpdateProfileDto } from './dto/update-profile.dto.js';
@@ -253,6 +257,99 @@ export class ProfileService {
       invitation.salonId,
     );
     if (!accepted) {
+      throw new ConflictException('Приглашение уже обработано!');
+    }
+
+    return this.getProfile(userId);
+  }
+
+  async getInvitationByToken(token: string): Promise<TInvitationInfo> {
+    const normalizedToken = token.trim();
+    const invitation =
+      await this.profileRepository.findInvitationByToken(normalizedToken);
+    if (!invitation) {
+      throw new NotFoundException('Приглашение не найдено!');
+    }
+
+    return {
+      salonName: invitation.salonName,
+      email: invitation.email,
+      status: invitation.status,
+    };
+  }
+
+  async acceptInvitationByToken(
+    userId: string,
+    email: string,
+    token: string,
+    dto: AcceptInvitationDto,
+  ): Promise<TUserProfile> {
+    const normalizedToken = token.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+    const invitation =
+      await this.profileRepository.findInvitationByToken(normalizedToken);
+    if (!invitation) {
+      throw new NotFoundException('Приглашение не найдено!');
+    }
+    if (invitation.email !== normalizedEmail) {
+      throw new ForbiddenException(
+        'Приглашение отправлено на другой email. Войдите под email, указанным в приглашении.',
+      );
+    }
+    if (invitation.status !== 'PENDING') {
+      throw new ConflictException('Приглашение уже обработано!');
+    }
+
+    const profile = await this.getProfile(userId);
+    if (profile.salon) {
+      throw new ConflictException('Вы уже состоите в салоне!');
+    }
+    const name = dto.name?.trim() || profile.name?.trim();
+    if (!name || name.length < 2) {
+      throw new BadRequestException('Укажите имя мастера!');
+    }
+
+    const accepted = await this.profileRepository.acceptInvitationByToken({
+      invitationId: invitation.id,
+      token: normalizedToken,
+      email: normalizedEmail,
+      salonId: invitation.salonId,
+      userId,
+      name,
+    });
+    if (!accepted) {
+      throw new ConflictException('Приглашение уже обработано!');
+    }
+
+    return this.getProfile(userId);
+  }
+
+  async declineInvitationByToken(
+    userId: string,
+    email: string,
+    token: string,
+  ): Promise<TUserProfile> {
+    const normalizedToken = token.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+    const invitation =
+      await this.profileRepository.findInvitationByToken(normalizedToken);
+    if (!invitation) {
+      throw new NotFoundException('Приглашение не найдено!');
+    }
+    if (invitation.email !== normalizedEmail) {
+      throw new ForbiddenException(
+        'Приглашение отправлено на другой email. Войдите под email, указанным в приглашении.',
+      );
+    }
+    if (invitation.status !== 'PENDING') {
+      throw new ConflictException('Приглашение уже обработано!');
+    }
+
+    const declined = await this.profileRepository.declineInvitationByToken(
+      normalizedToken,
+      normalizedEmail,
+    );
+    if (!declined) {
       throw new ConflictException('Приглашение уже обработано!');
     }
 

@@ -40,6 +40,7 @@ export type SalonJoinRequest = {
 export type SalonInvitation = {
 	id: string
 	email: string
+	token: string
 	status: InvitationStatus
 	createdAt: string
 	updatedAt: string

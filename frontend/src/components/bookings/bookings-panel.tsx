@@ -22,9 +22,29 @@ import {
 } from '@/components/ui/tabs'
 import { useModules } from '@/lib/modules'
 import type { ProfileRole } from '@/lib/profile'
+import {
+	buildStorageKey,
+	usePersistentState,
+} from '@/lib/storage/local-storage-store'
 
-export function BookingsPanel({ role }: { role: ProfileRole }) {
+type BookingsTab = 'journal' | 'windows'
+
+export function BookingsPanel({
+	role,
+	storageScope,
+}: {
+	role: ProfileRole
+	storageScope: string
+}) {
 	const { hydrated: modulesHydrated, isConnected } = useModules()
+	const [activeTab, setActiveTab] = usePersistentState<BookingsTab>(
+		buildStorageKey('dashboard-bookings', storageScope, 'tab'),
+		'journal',
+		{
+			parse: value =>
+				value === 'journal' || value === 'windows' ? value : null,
+		},
+	)
 
 	if (!modulesHydrated) {
 		return (
@@ -91,7 +111,15 @@ export function BookingsPanel({ role }: { role: ProfileRole }) {
 				</p>
 			</div>
 
-			<Tabs defaultValue='journal' className='gap-5'>
+			<Tabs
+				value={activeTab}
+				onValueChange={value => {
+					if (value === 'journal' || value === 'windows') {
+						setActiveTab(value)
+					}
+				}}
+				className='gap-5'
+			>
 				<TabsList className='h-10 w-full justify-start rounded-xl bg-muted p-1 sm:w-fit'>
 					<TabsTrigger
 						value='journal'
@@ -112,10 +140,13 @@ export function BookingsPanel({ role }: { role: ProfileRole }) {
 					</TabsTrigger>
 				</TabsList>
 				<TabsContent value='journal'>
-					<BookingsJournal role={role} />
+					<BookingsJournal role={role} storageScope={storageScope} />
 				</TabsContent>
 				<TabsContent value='windows'>
-					<BookingWindowsPanel role={role} />
+					<BookingWindowsPanel
+						role={role}
+						storageScope={storageScope}
+					/>
 				</TabsContent>
 			</Tabs>
 		</section>

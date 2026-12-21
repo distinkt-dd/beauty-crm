@@ -64,6 +64,7 @@ const salonJoinRequestSchema = z.object({
 const salonInvitationSchema = z.object({
 	id: z.string().min(1),
 	email: z.string().min(1),
+	token: z.string().min(1),
 	status: invitationStatusSchema,
 	createdAt: timestampSchema,
 	updatedAt: timestampSchema,

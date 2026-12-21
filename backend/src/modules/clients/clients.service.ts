@@ -1,6 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import type { TClient } from '../../common/types/client.js';
-import { SalonRole } from '../../generated/prisma/client.js';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import type {
+  TClient,
+  TClientDetail,
+} from '../../common/types/client.js';
+import { BookingStatus, SalonRole } from '../../generated/prisma/client.js';
+import { normalizePhone } from '../auth/dto/registration-user.dto.js';
+import { UpdateClientNoteDto } from './dto/update-client-note.dto.js';
 import {
   ClientsRepository,
   type TClientBookingRow,
@@ -20,6 +29,24 @@ type TClientAccumulator = {
   lastMasterName: string;
   masterNames: Set<string>;
 };
+
+const PHONE_FORMAT = /^\+7\d{10}$/;
+
+function normalizeClientPhone(value: unknown): string {
+  const normalized = normalizePhone(value);
+  if (typeof normalized !== 'string' || !PHONE_FORMAT.test(normalized)) {
+    throw new BadRequestException(
+      'Телефон должен быть указан в формате +7XXXXXXXXXX!',
+    );
+  }
+  return normalized;
+}
+
+function isActiveStatus(status: TClientBookingRow['status']): boolean {
+  return (
+    status !== BookingStatus.CANCELLED && status !== BookingStatus.NO_SHOW
+  );
+}
 
 function isLaterVisit(
   date: string,
@@ -95,12 +122,12 @@ function aggregateBookings(bookings: TClientBookingRow[]): TClient[] {
 
   return [...clientsByPhone.values()]
     .map(
-      ({
-        masterNames,
-        ...client
-      }: TClientAccumulator): TClient => ({
+      ({ masterNames, ...client }: TClientAccumulator): TClient => ({
         ...client,
-        masterNames: [...masterNames].sort((a, b) => a.localeCompare(b, 'ru')),
+        notes: null,
+        masterNames: [...masterNames].sort((a, b) =>
+          a.localeCompare(b, 'ru'),
+        ),
       }),
     )
     .sort((a, b) => {
@@ -122,12 +149,130 @@ export class ClientsService {
     const membership = await this.getMembership(userId);
     const masterId =
       membership.role === SalonRole.MASTER ? membership.id : undefined;
-    const bookings = await this.clientsRepository.findActiveBookings(
-      membership.salonId,
-      masterId,
+    const [bookings, notes] = await Promise.all([
+      this.clientsRepository.findActiveBookings(
+        membership.salonId,
+        masterId,
+      ),
+      this.clientsRepository.findNotes(membership.salonId),
+    ]);
+    const notesByPhone = new Map(
+      notes.map(note => [note.clientPhone, note.notes]),
     );
 
-    return aggregateBookings(bookings);
+    return aggregateBookings(bookings).map(client => ({
+      ...client,
+      notes: notesByPhone.get(client.clientPhone) ?? null,
+    }));
+  }
+
+  async getClientDetail(
+    userId: string,
+    rawPhone: string,
+  ): Promise<TClientDetail> {
+    const membership = await this.getMembership(userId);
+    const clientPhone = normalizeClientPhone(rawPhone);
+    const masterId =
+      membership.role === SalonRole.MASTER ? membership.id : undefined;
+    const [bookings, note] = await Promise.all([
+      this.clientsRepository.findClientBookings(
+        membership.salonId,
+        clientPhone,
+        masterId,
+      ),
+      this.clientsRepository.findClientNote(
+        membership.salonId,
+        clientPhone,
+      ),
+    ]);
+    if (bookings.length === 0) {
+      throw new NotFoundException('Клиент не найден!');
+    }
+
+    return this.buildClientDetail(
+      clientPhone,
+      bookings,
+      note?.notes ?? null,
+    );
+  }
+
+  async updateClientNote(
+    userId: string,
+    rawPhone: string,
+    dto: UpdateClientNoteDto,
+  ): Promise<TClientDetail> {
+    const membership = await this.getMembership(userId);
+    const clientPhone = normalizeClientPhone(rawPhone);
+    const masterId =
+      membership.role === SalonRole.MASTER ? membership.id : undefined;
+    const existingBookings =
+      await this.clientsRepository.findClientBookings(
+        membership.salonId,
+        clientPhone,
+        masterId,
+      );
+    if (existingBookings.length === 0) {
+      throw new NotFoundException('Клиент не найден!');
+    }
+    if (dto.notes === undefined) {
+      throw new BadRequestException('Укажите данные для обновления!');
+    }
+
+    await this.clientsRepository.upsertClientNote(
+      membership.salonId,
+      clientPhone,
+      dto.notes?.trim() || null,
+    );
+    return this.getClientDetail(userId, clientPhone);
+  }
+
+  private buildClientDetail(
+    clientPhone: string,
+    bookings: TClientBookingRow[],
+    notes: string | null,
+  ): TClientDetail {
+    const activeBookings = bookings.filter(booking =>
+      isActiveStatus(booking.status),
+    );
+    const summary =
+      aggregateBookings(activeBookings)[0] ??
+      this.buildFallbackSummary(clientPhone, bookings[0]);
+
+    return {
+      ...summary,
+      clientPhone,
+      notes,
+      bookings: bookings.map(booking => ({
+        id: booking.id,
+        serviceName: booking.serviceName,
+        servicePrice: booking.servicePrice,
+        masterName: booking.masterName,
+        date: booking.date,
+        startTime: booking.startTime,
+        wishes: booking.wishes,
+        status: booking.status,
+      })),
+    };
+  }
+
+  private buildFallbackSummary(
+    clientPhone: string,
+    booking: TClientBookingRow,
+  ): TClient {
+    return {
+      clientPhone,
+      clientName: booking.clientName,
+      clientEmail: booking.clientEmail,
+      notes: null,
+      visitsCount: 0,
+      lastVisitDate: booking.date,
+      lastVisitTime: booking.startTime,
+      firstVisitDate: booking.date,
+      totalSpent: 0,
+      lastServiceName: booking.serviceName,
+      lastMasterName: booking.masterName,
+      masterNames: [booking.masterName],
+    };
   }
 
   private async getMembership(userId: string): Promise<TClientMembership> {

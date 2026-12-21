@@ -1,7 +1,7 @@
 import { ApiError, ApiValidationError, api, type ApiClient } from '@/lib/api'
 
-import type { Client } from './types'
-import { validateClients } from './validation'
+import type { Client, ClientDetail } from './types'
+import { validateClientDetail, validateClients } from './validation'
 
 export function createClientsApi(client: ApiClient = api) {
 	return {
@@ -9,6 +9,23 @@ export function createClientsApi(client: ApiClient = api) {
 			return client.get<Client[]>('/salons/current/clients', {
 				validateResponse: validateClients,
 			})
+		},
+		getClient(clientPhone: string) {
+			return client.get<ClientDetail>(
+				`/salons/current/clients/${encodeURIComponent(clientPhone)}`,
+				{
+					validateResponse: validateClientDetail,
+				},
+			)
+		},
+		updateClientNote(clientPhone: string, notes: string | null) {
+			return client.patch<ClientDetail, { notes: string | null }>(
+				`/salons/current/clients/${encodeURIComponent(clientPhone)}`,
+				{ notes },
+				{
+					validateResponse: validateClientDetail,
+				},
+			)
 		},
 	}
 }

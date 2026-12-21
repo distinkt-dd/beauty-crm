@@ -30,6 +30,12 @@ export type TProfileInvitation = {
   updatedAt: Date;
 };
 
+export type TInvitationInfo = {
+  salonName: string;
+  email: string;
+  status: InvitationStatus;
+};
+
 export type TProfileShowcasePhoto = {
   id: string;
   url: string;

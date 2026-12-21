@@ -7,14 +7,18 @@ import {
 import { PrismaService } from '../../../prisma/prisma.service.js';
 
 const CLIENT_BOOKING_SELECT = {
+  id: true,
   clientName: true,
   clientPhone: true,
   clientEmail: true,
   serviceName: true,
   servicePrice: true,
+  masterId: true,
   masterName: true,
   date: true,
   startTime: true,
+  wishes: true,
+  status: true,
 } as const satisfies Prisma.BookingSelect;
 
 export type TClientMembership = {
@@ -59,6 +63,74 @@ export class ClientsRepository {
       },
       select: CLIENT_BOOKING_SELECT,
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+    });
+  }
+
+  async findClientBookings(
+    salonId: string,
+    clientPhone: string,
+    masterId?: string,
+  ): Promise<TClientBookingRow[]> {
+    return this.prismaService.booking.findMany({
+      where: {
+        salonId,
+        clientPhone,
+        ...(masterId ? { masterId } : {}),
+      },
+      select: CLIENT_BOOKING_SELECT,
+      orderBy: [{ date: 'desc' }, { startTime: 'desc' }],
+    });
+  }
+
+  async findNotes(salonId: string): Promise<
+    Array<{
+      clientPhone: string;
+      notes: string | null;
+    }>
+  > {
+    return this.prismaService.clientNote.findMany({
+      where: { salonId },
+      select: {
+        clientPhone: true,
+        notes: true,
+      },
+    });
+  }
+
+  async findClientNote(
+    salonId: string,
+    clientPhone: string,
+  ): Promise<{ notes: string | null } | null> {
+    return this.prismaService.clientNote.findUnique({
+      where: {
+        salonId_clientPhone: {
+          salonId,
+          clientPhone,
+        },
+      },
+      select: { notes: true },
+    });
+  }
+
+  async upsertClientNote(
+    salonId: string,
+    clientPhone: string,
+    notes: string | null,
+  ): Promise<{ notes: string | null }> {
+    return this.prismaService.clientNote.upsert({
+      where: {
+        salonId_clientPhone: {
+          salonId,
+          clientPhone,
+        },
+      },
+      create: {
+        salonId,
+        clientPhone,
+        notes,
+      },
+      update: { notes },
+      select: { notes: true },
     });
   }
 }

@@ -93,3 +93,12 @@ export const updateProfileSchema = z.object({
 export const joinSalonSchema = z.object({
 	salonId: salonIdSchema,
 })
+
+export const acceptInvitationSchema = z.object({
+	name: z
+		.string({ error: 'Имя должно быть строкой!' })
+		.trim()
+		.min(2, { error: 'Имя должно содержать минимум 2 символа!' })
+		.max(100, { error: 'Имя не должно быть длиннее 100 символов!' })
+		.optional(),
+})

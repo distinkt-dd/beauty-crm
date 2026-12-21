@@ -19,28 +19,51 @@ import {
 	formatBookingDate,
 	formatTime,
 	getBookingsErrorMessage,
+	getMonthKey,
 	getMonthStart,
 	parseDateString,
 	type Booking,
 	type BookingWindow,
 } from '@/lib/bookings'
+import {
+	parsePersistedRecord,
+	usePersistentState,
+} from '@/lib/storage/local-storage-store'
+
+type BookingRescheduleDraft = {
+	date: string
+	startTime: string
+	monthKey: string
+}
 
 export function BookingRescheduleDialog({
 	booking,
 	bookings,
+	storageKey,
 	onClose,
 	onSaved,
 }: {
 	booking: Booking
 	bookings: Booking[]
+	storageKey: string
 	onClose: () => void
 	onSaved: (booking: Booking) => void
 }) {
-	const [date, setDate] = useState(booking.date)
-	const [startTime, setStartTime] = useState(booking.startTime)
-	const [monthDate, setMonthDate] = useState(() =>
-		getMonthStart(parseDateString(booking.date)),
+	const createDraft = (): BookingRescheduleDraft => ({
+		date: booking.date,
+		startTime: booking.startTime,
+		monthKey: getMonthKey(parseDateString(booking.date)),
+	})
+	const [draft, setDraft, clearDraft] = usePersistentState<BookingRescheduleDraft>(
+		storageKey,
+		createDraft,
+		{
+			parse: value =>
+				parsePersistedRecord(value, createDraft()),
+		},
 	)
+	const { date, startTime } = draft
+	const monthDate = getMonthStart(parseDateString(`${draft.monthKey}-01`))
 	const [windows, setWindows] = useState<BookingWindow[]>([])
 	const [stepMinutes, setStepMinutes] = useState(30)
 	const [loading, setLoading] = useState(Boolean(booking.masterId))
@@ -110,6 +133,7 @@ export function BookingRescheduleDialog({
 				description: `${updated.clientName} · ${formatBookingDate(updated.date)} в ${formatTime(updated.startTime)}`,
 				type: 'success',
 			})
+			clearDraft()
 			onSaved(updated)
 			onClose()
 		} catch (error) {
@@ -124,6 +148,7 @@ export function BookingRescheduleDialog({
 			open
 			onOpenChange={open => {
 				if (!open && !isPending) {
+					clearDraft()
 					onClose()
 				}
 			}}
@@ -165,18 +190,27 @@ export function BookingRescheduleDialog({
 							timeError={timeError}
 							disabled={isPending}
 							onMonthChange={nextMonth =>
-								setMonthDate(getMonthStart(nextMonth))
+								setDraft(current => ({
+									...current,
+									monthKey: getMonthKey(nextMonth),
+								}))
 							}
 							onSelectDate={nextDate => {
-								setDate(nextDate)
-								if (nextDate !== date) {
-									setStartTime('')
-								}
+								setDraft(current => ({
+									...current,
+									date: nextDate,
+									...(nextDate !== current.date
+										? { startTime: '' }
+										: {}),
+								}))
 								setDateError(undefined)
 								setTimeError(undefined)
 							}}
 							onSelectTime={nextTime => {
-								setStartTime(nextTime)
+								setDraft(current => ({
+									...current,
+									startTime: nextTime,
+								}))
 								setTimeError(undefined)
 							}}
 						/>
@@ -203,7 +237,10 @@ export function BookingRescheduleDialog({
 							type='button'
 							variant='outline'
 							disabled={isPending}
-							onClick={onClose}
+							onClick={() => {
+								clearDraft()
+								onClose()
+							}}
 						>
 							Отмена
 						</Button>

@@ -1,3 +1,4 @@
+import { toDateString } from './format'
 import { DEFAULT_BOOKING_STEP_MINUTES } from './schemas'
 import type { Booking, BookingStatus, BookingWindow } from './types'
 
@@ -61,6 +62,24 @@ export function isBookingOccupyingSlot(status: BookingStatus): boolean {
 	return status !== 'CANCELLED' && status !== 'NO_SHOW'
 }
 
+function toLocalTimeString(date: Date): string {
+	const hours = String(date.getHours()).padStart(2, '0')
+	const minutes = String(date.getMinutes()).padStart(2, '0')
+	return `${hours}:${minutes}`
+}
+
+export function isBookingDateTimeInPast(
+	date: string,
+	time: string,
+	now: Date = new Date(),
+): boolean {
+	const today = toDateString(now)
+	if (date !== today) {
+		return date < today
+	}
+	return time < toLocalTimeString(now)
+}
+
 export function getBookingSlotPeriod(time: string): BookingSlotPeriodId {
 	const minutes = timeToMinutes(time)
 	if (minutes < 12 * 60) {
@@ -79,9 +98,11 @@ export function getBookingSlotsForDate(params: {
 	date: string
 	stepMinutes?: number
 	currentBooking?: BookingSlotBooking | null
+	now?: Date
 }): BookingSlot[] {
 	const { windows, bookings, masterId, date, currentBooking } = params
 	const step = normalizeBookingStepMinutes(params.stepMinutes)
+	const now = params.now ?? new Date()
 	const times = new Set<string>()
 
 	if (masterId) {
@@ -120,6 +141,7 @@ export function getBookingSlotsForDate(params: {
 	)
 
 	return [...times]
+		.filter(time => !isBookingDateTimeInPast(date, time, now))
 		.sort((a, b) => timeToMinutes(a) - timeToMinutes(b))
 		.map(time => ({
 			time,

@@ -36,6 +36,26 @@ import {
 	type BookingWindowLimits,
 	type MasterBookingWindowLimits,
 } from '@/lib/bookings'
+import {
+	buildStorageKey,
+	parsePersistedRecord,
+	usePersistentState,
+} from '@/lib/storage/local-storage-store'
+
+type MasterLimitDraft = {
+	minValue: string
+	maxValue: string
+}
+
+type GlobalLimitsDraft = {
+	globalMin: string
+	globalMax: string
+	globalStep: string
+}
+
+function parseStringValue(value: unknown): string | null {
+	return typeof value === 'string' ? value : null
+}
 
 function parseLimitInput(value: string): number | null | 'invalid' {
 	const trimmed = value.trim()
@@ -68,21 +88,36 @@ function MasterWindowLimitsDialog({
 	master,
 	globalMin,
 	globalMax,
+	storageKey,
 	onClose,
 	onUpdated,
 }: {
 	master: MasterBookingWindowLimits
 	globalMin: number
 	globalMax: number
+	storageKey: string
 	onClose: () => void
 	onUpdated: (limits: BookingWindowLimits) => void
 }) {
-	const [minValue, setMinValue] = useState(
-		master.overrideMin === null ? '' : String(master.overrideMin),
+	const createDraft = (): MasterLimitDraft => ({
+		minValue:
+			master.overrideMin === null ? '' : String(master.overrideMin),
+		maxValue:
+			master.overrideMax === null ? '' : String(master.overrideMax),
+	})
+	const [draft, setDraft, clearDraft] = usePersistentState<MasterLimitDraft>(
+		storageKey,
+		createDraft,
+		{
+			parse: value =>
+				parsePersistedRecord(value, createDraft()),
+		},
 	)
-	const [maxValue, setMaxValue] = useState(
-		master.overrideMax === null ? '' : String(master.overrideMax),
-	)
+	const { minValue, maxValue } = draft
+	const setMinValue = (value: string) =>
+		setDraft(current => ({ ...current, minValue: value }))
+	const setMaxValue = (value: string) =>
+		setDraft(current => ({ ...current, maxValue: value }))
 	const [errorMessage, setErrorMessage] = useState<string | null>(null)
 	const [isPending, setIsPending] = useState(false)
 
@@ -124,6 +159,7 @@ function MasterWindowLimitsDialog({
 				description: `${master.masterName}: от ${effectiveMin} до ${effectiveMax} окон в месяц.`,
 				type: 'success',
 			})
+			clearDraft()
 			onUpdated(updated)
 			onClose()
 		} catch (error) {
@@ -138,6 +174,7 @@ function MasterWindowLimitsDialog({
 			open
 			onOpenChange={open => {
 				if (!open && !isPending) {
+					clearDraft()
 					onClose()
 				}
 			}}
@@ -211,8 +248,11 @@ function MasterWindowLimitsDialog({
 						size='sm'
 						disabled={isPending}
 						onClick={() => {
-							setMinValue('')
-							setMaxValue('')
+							setDraft(current => ({
+								...current,
+								minValue: '',
+								maxValue: '',
+							}))
 							setErrorMessage(null)
 						}}
 						className='w-fit rounded-lg'
@@ -232,7 +272,10 @@ function MasterWindowLimitsDialog({
 							type='button'
 							variant='outline'
 							disabled={isPending}
-							onClick={onClose}
+							onClick={() => {
+								clearDraft()
+								onClose()
+							}}
 						>
 							Отмена
 						</Button>
@@ -252,20 +295,57 @@ function MasterWindowLimitsDialog({
 
 export function WindowLimitsPanel({
 	limits,
+	storageScope,
 	onUpdated,
 }: {
 	limits: BookingWindowLimits
+	storageScope: string
 	onUpdated: (limits: BookingWindowLimits) => void
 }) {
-	const [globalMin, setGlobalMin] = useState(String(limits.globalMin))
-	const [globalMax, setGlobalMax] = useState(String(limits.globalMax))
-	const [globalStep, setGlobalStep] = useState(
-		String(limits.bookingStepMinutes),
+	const createGlobalDraft = (): GlobalLimitsDraft => ({
+		globalMin: String(limits.globalMin),
+		globalMax: String(limits.globalMax),
+		globalStep: String(limits.bookingStepMinutes),
+	})
+	const [globalDraft, setGlobalDraft] = usePersistentState<GlobalLimitsDraft>(
+		buildStorageKey(
+			'dashboard-bookings',
+			storageScope,
+			'limits',
+			'global-draft',
+		),
+		createGlobalDraft,
+		{
+			parse: value =>
+				parsePersistedRecord(value, createGlobalDraft()),
+		},
 	)
+	const { globalMin, globalMax, globalStep } = globalDraft
+	const setGlobalMin = (value: string) =>
+		setGlobalDraft(current => ({ ...current, globalMin: value }))
+	const setGlobalMax = (value: string) =>
+		setGlobalDraft(current => ({ ...current, globalMax: value }))
+	const setGlobalStep = (value: string) =>
+		setGlobalDraft(current => ({ ...current, globalStep: value }))
 	const [globalError, setGlobalError] = useState<string | null>(null)
 	const [isGlobalPending, setIsGlobalPending] = useState(false)
-	const [editingMaster, setEditingMaster] =
-		useState<MasterBookingWindowLimits | null>(null)
+	const [editingMasterId, setEditingMasterId] = usePersistentState<
+		string | null
+	>(
+		buildStorageKey(
+			'dashboard-bookings',
+			storageScope,
+			'limits',
+			'editing-master',
+		),
+		null,
+		{ parse: parseStringValue },
+	)
+	const editingMaster = editingMasterId
+		? (limits.masters.find(
+				master => master.masterId === editingMasterId,
+			) ?? null)
+		: null
 
 	async function handleGlobalSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault()
@@ -499,7 +579,9 @@ export function WindowLimitsPanel({
 												size='sm'
 												variant='outline'
 												onClick={() =>
-													setEditingMaster(master)
+													setEditingMasterId(
+														master.masterId,
+													)
 												}
 												className='rounded-lg'
 											>
@@ -520,10 +602,18 @@ export function WindowLimitsPanel({
 
 			{editingMaster && (
 				<MasterWindowLimitsDialog
+					key={editingMaster.masterId}
 					master={editingMaster}
 					globalMin={limits.globalMin}
 					globalMax={limits.globalMax}
-					onClose={() => setEditingMaster(null)}
+					storageKey={buildStorageKey(
+						'dashboard-bookings',
+						storageScope,
+						'limits',
+						'master',
+						editingMaster.masterId,
+					)}
+					onClose={() => setEditingMasterId(null)}
 					onUpdated={onUpdated}
 				/>
 			)}

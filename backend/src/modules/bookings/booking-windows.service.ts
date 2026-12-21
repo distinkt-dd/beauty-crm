@@ -11,7 +11,10 @@ import type {
   TMasterBookingWindowLimits,
 } from '../../common/types/booking.js';
 import { SalonRole } from '../../generated/prisma/client.js';
-import { isTimeAlignedToStep } from './booking-time.js';
+import {
+  isDateTimeInPast,
+  isTimeAlignedToStep,
+} from './booking-time.js';
 import { CreateBookingWindowDto } from './dto/create-booking-window.dto.js';
 import { UpdateBookingWindowLimitsDto } from './dto/update-booking-window-limits.dto.js';
 import { UpdateMasterWindowLimitsDto } from './dto/update-master-window-limits.dto.js';
@@ -117,6 +120,12 @@ export class BookingWindowsService {
     if (dto.endTime <= dto.startTime) {
       throw new BadRequestException(
         'Время окончания должно быть позже времени начала!',
+      );
+    }
+
+    if (isDateTimeInPast(dto.date, dto.startTime)) {
+      throw new BadRequestException(
+        'Нельзя добавить окно на прошедшее время!',
       );
     }
 

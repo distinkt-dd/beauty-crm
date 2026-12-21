@@ -41,6 +41,7 @@ const MASTER: TSalonMaster = {
 const INVITATION: TSalonInvitation = {
   id: 'invitation-1',
   email: 'master@example.com',
+  token: 'invitation-token-1',
   status: 'PENDING',
   createdAt: NOW,
   updatedAt: NOW,

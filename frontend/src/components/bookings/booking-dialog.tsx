@@ -2,7 +2,7 @@
 
 import { CalendarClockIcon } from 'lucide-react'
 import Link from 'next/link'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { BookingSlotPicker } from '@/components/bookings/booking-slot-picker'
 import { Button } from '@/components/ui/button'
@@ -43,6 +43,7 @@ import {
 	formatBookingPrice,
 	getBookingsErrorMessage,
 	getFirstAvailableDate,
+	getMonthKey,
 	getMonthStart,
 	parseDateString,
 	toDateString,
@@ -53,48 +54,105 @@ import {
 	type MasterBookingWindowLimits,
 } from '@/lib/bookings'
 import type { Service } from '@/lib/services'
+import {
+	parsePersistedRecord,
+	usePersistentState,
+} from '@/lib/storage/local-storage-store'
+
+type BookingDialogDraft = {
+	clientName: string
+	clientPhone: string
+	clientEmail: string
+	serviceId: string
+	masterId: string
+	date: string
+	startTime: string
+	monthKey: string
+	wishes: string
+	status: BookingStatus
+}
 
 export function BookingDialog({
 	booking,
+	initialClient,
 	services,
 	masters,
 	bookings,
+	storageKey,
 	onClose,
 	onSaved,
 }: {
 	booking: Booking | null
+	initialClient?: {
+		name: string
+		phone: string
+		email: string | null
+	}
 	services: Service[]
 	masters: MasterBookingWindowLimits[]
 	bookings: Booking[]
+	storageKey: string
 	onClose: () => void
 	onSaved: (booking: Booking) => void
 }) {
-	const [clientName, setClientName] = useState(booking?.clientName ?? '')
-	const [clientPhone, setClientPhone] = useState(booking?.clientPhone ?? '')
-	const [clientEmail, setClientEmail] = useState(booking?.clientEmail ?? '')
-	const [serviceId, setServiceId] = useState(
-		booking?.serviceId &&
+	const createDraft = (): BookingDialogDraft => ({
+		clientName: booking?.clientName ?? initialClient?.name ?? '',
+		clientPhone: booking?.clientPhone ?? initialClient?.phone ?? '',
+		clientEmail: booking?.clientEmail ?? initialClient?.email ?? '',
+		serviceId:
+			booking?.serviceId &&
 			services.some(service => service.id === booking.serviceId)
-			? booking.serviceId
-			: '',
-	)
-	const [masterId, setMasterId] = useState(
-		booking?.masterId &&
+				? booking.serviceId
+				: '',
+		masterId:
+			booking?.masterId &&
 			masters.some(master => master.masterId === booking.masterId)
-			? booking.masterId
-			: '',
+				? booking.masterId
+				: '',
+		date: booking?.date ?? '',
+		startTime: booking?.startTime ?? '',
+		monthKey: booking?.date
+			? getMonthKey(parseDateString(booking.date))
+			: getMonthKey(new Date()),
+		wishes: booking?.wishes ?? '',
+		status: booking?.status ?? 'CREATED',
+	})
+	const [draft, setDraft, clearDraft] = usePersistentState<BookingDialogDraft>(
+		storageKey,
+		createDraft,
+		{
+			parse: value =>
+				parsePersistedRecord(value, createDraft()),
+		},
 	)
-	const [date, setDate] = useState(booking?.date ?? '')
-	const [startTime, setStartTime] = useState(booking?.startTime ?? '')
-	const [monthDate, setMonthDate] = useState(() =>
-		booking?.date
-			? getMonthStart(parseDateString(booking.date))
-			: getMonthStart(new Date()),
-	)
-	const [wishes, setWishes] = useState(booking?.wishes ?? '')
-	const [status, setStatus] = useState<BookingStatus>(
-		booking?.status ?? 'CREATED',
-	)
+	const {
+		clientName,
+		clientPhone,
+		clientEmail,
+		serviceId,
+		masterId,
+		date,
+		startTime,
+		monthKey,
+		wishes,
+		status,
+	} = draft
+	const monthDate = getMonthStart(parseDateString(`${monthKey}-01`))
+	const setClientName = (value: string) =>
+		setDraft(current => ({ ...current, clientName: value }))
+	const setClientPhone = (value: string) =>
+		setDraft(current => ({ ...current, clientPhone: value }))
+	const setClientEmail = (value: string) =>
+		setDraft(current => ({ ...current, clientEmail: value }))
+	const setServiceId = (value: string) =>
+		setDraft(current => ({ ...current, serviceId: value }))
+	const setStartTime = (value: string) =>
+		setDraft(current => ({ ...current, startTime: value }))
+	const setWishes = (value: string) =>
+		setDraft(current => ({ ...current, wishes: value }))
+	const setStatus = (value: BookingStatus) =>
+		setDraft(current => ({ ...current, status: value }))
+	const dateRef = useRef(date)
 	const [masterWindows, setMasterWindows] = useState<BookingWindow[]>([])
 	const [stepMinutes, setStepMinutes] = useState(
 		DEFAULT_BOOKING_STEP_MINUTES,
@@ -118,6 +176,10 @@ export function BookingDialog({
 	const missingReferences = services.length === 0 || masters.length === 0
 
 	useEffect(() => {
+		dateRef.current = date
+	}, [date])
+
+	useEffect(() => {
 		if (!masterId) {
 			return
 		}
@@ -139,7 +201,8 @@ export function BookingDialog({
 				setStepMinutes(loadedLimits.bookingStepMinutes)
 
 				const shouldAutoSelect =
-					!booking || booking.masterId !== masterId
+					(!booking || booking.masterId !== masterId) &&
+					!dateRef.current
 				if (!shouldAutoSelect) {
 					return
 				}
@@ -154,9 +217,12 @@ export function BookingDialog({
 					currentBooking,
 				})
 				if (defaultDate) {
-					setDate(defaultDate)
-					setStartTime('')
-					setMonthDate(getMonthStart(parseDateString(defaultDate)))
+					setDraft(current => ({
+						...current,
+						date: defaultDate,
+						startTime: '',
+						monthKey: getMonthKey(parseDateString(defaultDate)),
+					}))
 				}
 			} catch (error) {
 				if (!cancelled) {
@@ -174,15 +240,18 @@ export function BookingDialog({
 		return () => {
 			cancelled = true
 		}
-	}, [masterId, booking, bookings])
+	}, [masterId, booking, bookings, setDraft])
 
 	function handleMasterChange(nextMasterId: string) {
-		setMasterId(nextMasterId)
-		setDate('')
-		setStartTime('')
+		setDraft(current => ({
+			...current,
+			masterId: nextMasterId,
+			date: '',
+			startTime: '',
+			monthKey: getMonthKey(new Date()),
+		}))
 		setMasterWindows([])
 		setWindowsError(null)
-		setMonthDate(getMonthStart(new Date()))
 		setFieldErrors(current => ({
 			...current,
 			masterId: undefined,
@@ -192,10 +261,11 @@ export function BookingDialog({
 	}
 
 	function handleDateChange(nextDate: string) {
-		setDate(nextDate)
-		if (nextDate !== date) {
-			setStartTime('')
-		}
+		setDraft(current => ({
+			...current,
+			date: nextDate,
+			...(nextDate !== current.date ? { startTime: '' } : {}),
+		}))
 		setFieldErrors(current => ({
 			...current,
 			date: undefined,
@@ -277,6 +347,7 @@ export function BookingDialog({
 				description: `${saved.clientName} · ${saved.serviceName} · ${saved.date} в ${saved.startTime}`,
 				type: 'success',
 			})
+			clearDraft()
 			onSaved(saved)
 			onClose()
 		} catch (error) {
@@ -291,6 +362,7 @@ export function BookingDialog({
 			open
 			onOpenChange={open => {
 				if (!open && !isPending) {
+					clearDraft()
 					onClose()
 				}
 			}}
@@ -607,7 +679,10 @@ export function BookingDialog({
 							timeError={fieldErrors.startTime}
 							disabled={isPending}
 							onMonthChange={nextMonth =>
-								setMonthDate(getMonthStart(nextMonth))
+								setDraft(current => ({
+									...current,
+									monthKey: getMonthKey(nextMonth),
+								}))
 							}
 							onSelectDate={handleDateChange}
 							onSelectTime={handleTimeChange}
@@ -628,7 +703,10 @@ export function BookingDialog({
 							type='button'
 							variant='outline'
 							disabled={isPending}
-							onClick={onClose}
+							onClick={() => {
+								clearDraft()
+								onClose()
+							}}
 						>
 							Отмена
 						</Button>

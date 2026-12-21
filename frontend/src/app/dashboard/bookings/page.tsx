@@ -28,5 +28,10 @@ async function BookingsContent() {
 	const profile = await requireCompletedProfile('/dashboard/bookings')
 	const role = profile.role === 'OWNER' ? 'OWNER' : 'MASTER'
 
-	return <BookingsPanel role={role} />
+	return (
+		<BookingsPanel
+			role={role}
+			storageScope={`${profile.id}:${profile.salon?.id ?? profile.salon?.slug ?? 'salon'}`}
+		/>
+	)
 }

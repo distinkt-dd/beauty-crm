@@ -41,6 +41,16 @@ export type ProfileInvitation = {
 	updatedAt: string
 }
 
+export type InvitationInfo = {
+	salonName: string
+	email: string
+	status: InvitationStatus
+}
+
+export type AcceptInvitationPayload = {
+	name?: string
+}
+
 export type ProfileShowcasePhoto = {
 	id: string
 	url: string

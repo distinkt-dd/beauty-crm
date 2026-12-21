@@ -49,6 +49,7 @@ import {
 	getBookingsErrorMessage,
 	getMonthKey,
 	getMonthStart,
+	isBookingDateTimeInPast,
 	isBookingTimeAlignedToStep,
 	parseDateString,
 	toDateString,
@@ -57,6 +58,20 @@ import {
 	type BookingWindowLimits,
 } from '@/lib/bookings'
 import type { ProfileRole } from '@/lib/profile'
+import {
+	buildStorageKey,
+	parsePersistedRecord,
+	usePersistentState,
+} from '@/lib/storage/local-storage-store'
+
+type BookingWindowsDraft = {
+	selectedMasterId: string | null
+	monthKey: string
+	selectedDate: string
+	formDate: string
+	startTime: string
+	endTime: string
+}
 
 function sortWindows(items: BookingWindow[]): BookingWindow[] {
 	return [...items].sort((a, b) => {
@@ -84,27 +99,50 @@ function getDefaultWindowTimes(stepMinutes: number): {
 	}
 }
 
-export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
+export function BookingWindowsPanel({
+	role,
+	storageScope,
+}: {
+	role: ProfileRole
+	storageScope: string
+}) {
 	const isOwner = role === 'OWNER'
-	const today = useMemo(() => new Date(), [])
-	const [limits, setLimits] = useState<BookingWindowLimits | null>(null)
-	const [selectedMasterId, setSelectedMasterId] = useState<string | null>(
-		null,
+	const today = useMemo(() => {
+		const date = new Date()
+		date.setHours(0, 0, 0, 0)
+		return date
+	}, [])
+	const createDraft = (): BookingWindowsDraft => ({
+		selectedMasterId: null,
+		monthKey: getMonthKey(today),
+		selectedDate: toDateString(today),
+		formDate: toDateString(today),
+		startTime: '10:00',
+		endTime: '11:00',
+	})
+	const [draft, setDraft] = usePersistentState<BookingWindowsDraft>(
+		buildStorageKey('dashboard-bookings', storageScope, 'windows', 'draft'),
+		createDraft,
+		{
+			parse: value =>
+				parsePersistedRecord(value, createDraft()),
+		},
 	)
-	const [monthDate, setMonthDate] = useState(() => getMonthStart(today))
+	const { selectedMasterId, monthKey, startTime, endTime } = draft
+	const monthDate = getMonthStart(parseDateString(`${monthKey}-01`))
+	const selectedDate = draft.selectedDate
+		? parseDateString(draft.selectedDate)
+		: undefined
+	const formDate = draft.formDate
+	const [limits, setLimits] = useState<BookingWindowLimits | null>(null)
 	const [windows, setWindows] = useState<BookingWindow[]>([])
 	const [loading, setLoading] = useState(true)
 	const [windowsLoading, setWindowsLoading] = useState(false)
 	const [errorMessage, setErrorMessage] = useState<string | null>(null)
-	const [selectedDate, setSelectedDate] = useState<Date | undefined>(today)
-	const [formDate, setFormDate] = useState(() => toDateString(today))
-	const [startTime, setStartTime] = useState('10:00')
-	const [endTime, setEndTime] = useState('11:00')
 	const [fieldErrors, setFieldErrors] = useState<BookingWindowFieldErrors>({})
 	const [isAdding, setIsAdding] = useState(false)
 	const [deleteTarget, setDeleteTarget] = useState<BookingWindow | null>(null)
 
-	const monthKey = getMonthKey(monthDate)
 	const selectedMaster =
 		limits?.masters.find(master => master.masterId === selectedMasterId) ??
 		null
@@ -130,8 +168,11 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 			const defaults = getDefaultWindowTimes(
 				updated.bookingStepMinutes,
 			)
-			setStartTime(defaults.startTime)
-			setEndTime(defaults.endTime)
+			setDraft(current => ({
+				...current,
+				startTime: defaults.startTime,
+				endTime: defaults.endTime,
+			}))
 			setFieldErrors(current => ({
 				...current,
 				startTime: undefined,
@@ -153,18 +194,35 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 				const defaults = getDefaultWindowTimes(
 					loaded.bookingStepMinutes,
 				)
-				setStartTime(defaults.startTime)
-				setEndTime(defaults.endTime)
-				setSelectedMasterId(current => {
-					if (
-						current &&
-						loaded.masters.some(
-							master => master.masterId === current,
-						)
-					) {
-						return current
+				const step = loaded.bookingStepMinutes
+				const timeOptions = getBookingTimeOptions(step)
+				setDraft(current => {
+					const startTime = isBookingTimeAlignedToStep(
+						current.startTime,
+						step,
+					)
+						? current.startTime
+						: defaults.startTime
+					const endTime =
+						isBookingTimeAlignedToStep(current.endTime, step) &&
+						current.endTime > startTime
+							? current.endTime
+							: (timeOptions.find(time => time > startTime) ??
+								defaults.endTime)
+					return {
+						...current,
+						startTime,
+						endTime,
+						selectedMasterId:
+							current.selectedMasterId &&
+							loaded.masters.some(
+								master =>
+									master.masterId ===
+									current.selectedMasterId,
+							)
+								? current.selectedMasterId
+								: (loaded.masters[0]?.masterId ?? null),
 					}
-					return loaded.masters[0]?.masterId ?? null
 				})
 				setErrorMessage(null)
 			} catch (error) {
@@ -183,7 +241,7 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 		return () => {
 			cancelled = true
 		}
-	}, [])
+	}, [setDraft])
 
 	useEffect(() => {
 		if (!selectedMasterId) {
@@ -231,16 +289,22 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 		const nextStart = getMonthStart(nextMonth)
 		const nextKey = getMonthKey(nextStart)
 		setWindows([])
-		setMonthDate(nextStart)
-		setSelectedDate(current =>
-			current && getMonthKey(current) === nextKey ? current : undefined,
-		)
-		setFormDate(current => {
-			const parsed = parseDateString(current)
-			return getMonthKey(parsed) === nextKey
-				? current
+		const nextSelectedDate =
+			draft.selectedDate &&
+			getMonthKey(parseDateString(draft.selectedDate)) === nextKey
+				? draft.selectedDate
+				: ''
+		const nextFormDate =
+			formDate &&
+			getMonthKey(parseDateString(formDate)) === nextKey
+				? formDate
 				: toDateString(nextStart)
-		})
+		setDraft(current => ({
+			...current,
+			monthKey: nextKey,
+			selectedDate: nextSelectedDate,
+			formDate: nextFormDate,
+		}))
 	}
 
 	async function handleAddSubmit(event: FormEvent<HTMLFormElement>) {
@@ -290,6 +354,17 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 			setErrorMessage(null)
 			return
 		}
+		if (
+			isBookingDateTimeInPast(parsed.data.date, parsed.data.startTime)
+		) {
+			setFieldErrors({
+				...(parsed.data.date < toDateString(new Date())
+					? { date: 'Нельзя выбрать прошедшую дату!' }
+					: { startTime: 'Нельзя выбрать прошедшее время!' }),
+			})
+			setErrorMessage(null)
+			return
+		}
 
 		setFieldErrors({})
 		setErrorMessage(null)
@@ -305,15 +380,22 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 				type: 'success',
 			})
 			const createdDate = parseDateString(created.date)
-			setSelectedDate(createdDate)
 			if (
 				getMonthKey(createdDate) === monthKey &&
 				created.masterId === selectedMasterId
 			) {
+				setDraft(current => ({
+					...current,
+					selectedDate: created.date,
+				}))
 				setWindows(current => sortWindows([...current, created]))
 			} else {
-				setMonthDate(getMonthStart(createdDate))
-				setFormDate(toDateString(createdDate))
+				setDraft(current => ({
+					...current,
+					selectedDate: created.date,
+					formDate: created.date,
+					monthKey: getMonthKey(createdDate),
+				}))
 			}
 		} catch (error) {
 			setErrorMessage(getBookingsErrorMessage(error))
@@ -374,6 +456,7 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 			{isOwner && limits && (
 				<WindowLimitsPanel
 					limits={limits}
+					storageScope={storageScope}
 					onUpdated={handleLimitsUpdated}
 				/>
 			)}
@@ -431,7 +514,10 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 										onValueChange={value => {
 											if (typeof value === 'string') {
 												setWindows([])
-												setSelectedMasterId(value)
+												setDraft(current => ({
+													...current,
+													selectedMasterId: value,
+												}))
 												setErrorMessage(null)
 											}
 										}}
@@ -517,13 +603,23 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 								month={monthDate}
 								onMonthChange={handleMonthChange}
 								selected={selectedDate}
+								disabled={{ before: today }}
 								onSelect={date => {
-									setSelectedDate(date)
 									if (date) {
-										setFormDate(toDateString(date))
+										const nextDate = toDateString(date)
+										setDraft(current => ({
+											...current,
+											selectedDate: nextDate,
+											formDate: nextDate,
+										}))
 										setFieldErrors(current => ({
 											...current,
 											date: undefined,
+										}))
+									} else {
+										setDraft(current => ({
+											...current,
+											selectedDate: '',
 										}))
 									}
 								}}
@@ -567,38 +663,45 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 											id='window-date'
 											name='windowDate'
 											type='date'
+											min={toDateString(today)}
 											className='h-10 rounded-lg px-3 text-sm'
 											value={formDate}
 											onChange={event => {
 												const nextValue =
 													event.target.value
-												setFormDate(nextValue)
+												setDraft(current => {
+													const nextDraft = {
+														...current,
+														formDate: nextValue,
+													}
+													if (
+														nextValue.length ===
+														10
+													) {
+														const parsedDate =
+															parseDateString(
+																nextValue,
+															)
+														nextDraft.selectedDate =
+															nextValue
+														if (
+															getMonthKey(
+																parsedDate,
+															) !==
+															current.monthKey
+														) {
+															nextDraft.monthKey =
+																getMonthKey(
+																	parsedDate,
+																)
+														}
+													}
+													return nextDraft
+												})
 												setFieldErrors(current => ({
 													...current,
 													date: undefined,
 												}))
-												if (
-													nextValue.length === 10
-												) {
-													const parsedDate =
-														parseDateString(
-															nextValue,
-														)
-													setSelectedDate(
-														parsedDate,
-													)
-													if (
-														getMonthKey(
-															parsedDate,
-														) !== monthKey
-													) {
-														setMonthDate(
-															getMonthStart(
-																parsedDate,
-															),
-														)
-													}
-												}
 											}}
 											aria-invalid={
 												Boolean(fieldErrors.date) ||
@@ -624,16 +727,27 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 												if (typeof value !== 'string') {
 													return
 												}
-												setStartTime(value)
-												if (endTime <= value) {
-													const nextEnd =
-														timeOptions.find(
-															time => time > value,
-														)
-													if (nextEnd) {
-														setEndTime(nextEnd)
+												setDraft(current => {
+													let nextEnd =
+														current.endTime
+													if (nextEnd <= value) {
+														const nextEndOption =
+															timeOptions.find(
+																time =>
+																	time >
+																	value,
+															)
+														if (nextEndOption) {
+															nextEnd =
+																nextEndOption
+														}
 													}
-												}
+													return {
+														...current,
+														startTime: value,
+														endTime: nextEnd,
+													}
+												})
 												setFieldErrors(current => ({
 													...current,
 													startTime: undefined,
@@ -684,7 +798,10 @@ export function BookingWindowsPanel({ role }: { role: ProfileRole }) {
 												if (typeof value !== 'string') {
 													return
 												}
-												setEndTime(value)
+												setDraft(current => ({
+													...current,
+													endTime: value,
+												}))
 												setFieldErrors(current => ({
 													...current,
 													endTime: undefined,

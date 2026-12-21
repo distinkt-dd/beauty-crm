@@ -2,6 +2,7 @@
 
 import {
 	CheckIcon,
+	CopyIcon,
 	MailPlusIcon,
 	PencilIcon,
 	ScissorsIcon,
@@ -10,7 +11,13 @@ import {
 	UserPlusIcon,
 	XIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+	useEffect,
+	useMemo,
+	useState,
+	useSyncExternalStore,
+	type FormEvent,
+} from 'react'
 
 import { MasterEditDialog } from '@/components/masters/master-edit-dialog'
 import { Badge } from '@/components/ui/badge'
@@ -84,6 +91,43 @@ export function MastersManager() {
 	)
 	const [searchQuery, setSearchQuery] = useState('')
 	const [sortBy, setSortBy] = useState<MasterSort>('newest')
+	const origin = useSyncExternalStore(
+		() => () => {},
+		() => window.location.origin,
+		() => '',
+	)
+
+	function getInviteLink(token: string): string {
+		return origin
+			? `${origin}/invite/${encodeURIComponent(token)}`
+			: ''
+	}
+
+	async function handleCopyInviteLink(invitation: SalonInvitation) {
+		const link = getInviteLink(invitation.token)
+		if (!link) {
+			return
+		}
+		try {
+			await navigator.clipboard.writeText(link)
+			toast.add({
+				title: 'Ссылка скопирована',
+				description: `Отправьте её мастеру ${invitation.email}.`,
+				type: 'success',
+			})
+		} catch {
+			const input = document.getElementById(
+				`invite-link-${invitation.id}`,
+			) as HTMLInputElement | null
+			input?.focus()
+			input?.select()
+			toast.add({
+				title: 'Ссылка выделена',
+				description: 'Скопируйте её вручную.',
+				type: 'info',
+			})
+		}
+	}
 
 	const visibleMasters = useMemo(() => {
 		const query = searchQuery.trim().toLowerCase()
@@ -183,8 +227,8 @@ export function MastersManager() {
 			await salonsApi.inviteMaster(parsed.data)
 			setEmail('')
 			toast.add({
-				title: 'Приглашение отправлено',
-				description: `Мастер с почтой ${parsed.data.email} увидит приглашение в кабинете.`,
+				title: 'Приглашение создано',
+				description: `Ссылка для ${parsed.data.email} появилась в списке ниже — отправьте её мастеру.`,
 				type: 'success',
 			})
 			await reloadTeam()
@@ -323,8 +367,8 @@ export function MastersManager() {
 						Пригласить мастера
 					</CardTitle>
 					<CardDescription>
-						Отправьте приглашение на email — мастер увидит его в своём
-						кабинете и сможет вступить в салон.
+						Укажите email мастера и отправьте ему ссылку-приглашение:
+						после входа или регистрации он сразу вступит в салон.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -647,7 +691,8 @@ export function MastersManager() {
 							Отправленные приглашения
 						</CardTitle>
 						<CardDescription>
-							Ожидают ответа мастера. Приглашение можно отменить.
+							Скопируйте ссылку и отправьте мастеру. Приглашение
+							можно отменить.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className='flex flex-col gap-2.5'>
@@ -670,7 +715,7 @@ export function MastersManager() {
 								{invitations.map(invitation => (
 									<div
 										key={invitation.id}
-										className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-warm/60 p-3'
+										className='flex flex-col gap-3 rounded-xl border border-border bg-surface-warm/60 p-3'
 									>
 										<div className='min-w-0'>
 											<p className='truncate text-sm font-medium'>
@@ -680,25 +725,62 @@ export function MastersManager() {
 												Ожидает ответа мастера
 											</p>
 										</div>
-										<Button
-											type='button'
-											size='sm'
-											variant='outline'
-											disabled={Boolean(pendingAction)}
-											onClick={() =>
-												setConfirmTarget({
-													kind: 'cancel-invitation',
-													invitation,
-												})
-											}
-											className='rounded-lg'
-										>
-											<XIcon
-												aria-hidden='true'
-												className='size-3.5'
+										<div className='flex flex-col gap-2 sm:flex-row'>
+											<Input
+												id={`invite-link-${invitation.id}`}
+												readOnly
+												value={getInviteLink(
+													invitation.token,
+												)}
+												onFocus={event =>
+													event.currentTarget.select()
+												}
+												placeholder='Загружаем ссылку...'
+												aria-label={`Ссылка-приглашение для ${invitation.email}`}
+												className='h-9 min-w-0 flex-1 rounded-lg px-3 text-xs'
 											/>
-											Отменить
-										</Button>
+											<div className='flex items-center gap-1.5'>
+												<Button
+													type='button'
+													size='sm'
+													disabled={
+														!origin ||
+														Boolean(pendingAction)
+													}
+													onClick={() =>
+														void handleCopyInviteLink(
+															invitation,
+														)
+													}
+													className='h-9 rounded-lg'
+												>
+													<CopyIcon
+														aria-hidden='true'
+														className='size-3.5'
+													/>
+													Скопировать
+												</Button>
+												<Button
+													type='button'
+													size='sm'
+													variant='outline'
+													disabled={Boolean(pendingAction)}
+													onClick={() =>
+														setConfirmTarget({
+															kind: 'cancel-invitation',
+															invitation,
+														})
+													}
+													className='h-9 rounded-lg'
+												>
+													<XIcon
+														aria-hidden='true'
+														className='size-3.5'
+													/>
+													Отменить
+												</Button>
+											</div>
+										</div>
 									</div>
 								))}
 							</div>

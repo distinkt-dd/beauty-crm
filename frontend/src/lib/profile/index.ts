@@ -12,14 +12,20 @@ export {
 	validateImageFile,
 } from './media'
 export {
+	acceptInvitationSchema,
 	joinSalonSchema,
 	masterJoinModeSchema,
 	profileRoleSchema,
 	setupProfileSchema,
 	updateProfileSchema,
 } from './schemas'
-export { getProfileFieldErrors } from './validation'
+export {
+	getProfileFieldErrors,
+	validateInvitationInfo,
+} from './validation'
 export type {
+	AcceptInvitationPayload,
+	InvitationInfo,
 	InvitationStatus,
 	JoinRequestStatus,
 	JoinSalonPayload,

@@ -59,6 +59,7 @@ import {
 	formatTime,
 	getBookingsErrorMessage,
 	getFirstAvailableDate,
+	getMonthKey,
 	getMonthStart,
 	parseDateString,
 	toDateString,
@@ -75,7 +76,40 @@ import {
 	type PublicSalon,
 	type PublicSchedule,
 } from '@/lib/public-booking'
+import {
+	buildStorageKey,
+	usePersistentState,
+} from '@/lib/storage/local-storage-store'
 import { cn } from '@/lib/utils'
+
+function parseStringValue(value: unknown): string | null {
+	return typeof value === 'string' ? value : null
+}
+
+function parseMonthKeyValue(value: unknown): string | null {
+	return typeof value === 'string' && /^\d{4}-\d{2}$/.test(value)
+		? value
+		: null
+}
+
+function parsePublicRescheduleTarget(value: unknown): Booking | null {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+		return null
+	}
+	const record = value as Record<string, unknown>
+	if (
+		typeof record.id !== 'string' ||
+		typeof record.date !== 'string' ||
+		typeof record.startTime !== 'string' ||
+		typeof record.clientPhone !== 'string' ||
+		typeof record.serviceName !== 'string' ||
+		typeof record.masterName !== 'string' ||
+		typeof record.status !== 'string'
+	) {
+		return null
+	}
+	return record as unknown as Booking
+}
 
 type FormField =
 	| 'clientName'
@@ -116,7 +150,11 @@ function isCurrentBooking(booking: Booking, today: string): boolean {
 }
 
 export function PublicBookingClient({ salon }: { salon: PublicSalon }) {
-	const [phone, setPhone] = useState('')
+	const [phone, setPhone] = usePersistentState(
+		buildStorageKey('public-booking', salon.slug, 'phone'),
+		'',
+		{ parse: parseStringValue },
+	)
 	const [bookings, setBookings] = useState<Booking[]>([])
 	const [bookingsLoading, setBookingsLoading] = useState(false)
 	const [bookingsLoaded, setBookingsLoaded] = useState(false)
@@ -244,14 +282,45 @@ function PublicBookingForm({
 	scheduleVersion: number
 	onCreated: (booking: Booking) => void
 }) {
-	const [clientName, setClientName] = useState('')
-	const [clientEmail, setClientEmail] = useState('')
-	const [serviceId, setServiceId] = useState('')
-	const [masterId, setMasterId] = useState('')
-	const [date, setDate] = useState('')
-	const [startTime, setStartTime] = useState('')
-	const [monthDate, setMonthDate] = useState(() => getMonthStart(new Date()))
-	const [wishes, setWishes] = useState('')
+	const draftKey = (field: string) =>
+		buildStorageKey('public-booking', salon.slug, 'form', field)
+	const [clientName, setClientName] = usePersistentState(
+		draftKey('clientName'),
+		'',
+		{ parse: parseStringValue },
+	)
+	const [clientEmail, setClientEmail] = usePersistentState(
+		draftKey('clientEmail'),
+		'',
+		{ parse: parseStringValue },
+	)
+	const [serviceId, setServiceId] = usePersistentState(
+		draftKey('serviceId'),
+		'',
+		{ parse: parseStringValue },
+	)
+	const [masterId, setMasterId] = usePersistentState(
+		draftKey('masterId'),
+		'',
+		{ parse: parseStringValue },
+	)
+	const [date, setDate] = usePersistentState(draftKey('date'), '', {
+		parse: parseStringValue,
+	})
+	const [startTime, setStartTime] = usePersistentState(
+		draftKey('startTime'),
+		'',
+		{ parse: parseStringValue },
+	)
+	const [monthKey, setMonthKey] = usePersistentState(
+		draftKey('monthKey'),
+		getMonthKey(new Date()),
+		{ parse: parseMonthKeyValue },
+	)
+	const monthDate = getMonthStart(parseDateString(`${monthKey}-01`))
+	const [wishes, setWishes] = usePersistentState(draftKey('wishes'), '', {
+		parse: parseStringValue,
+	})
 	const [windows, setWindows] = useState<BookingWindow[]>([])
 	const [bookedSlots, setBookedSlots] = useState<BookingSlotBooking[]>([])
 	const [stepMinutes, setStepMinutes] = useState(salon.bookingStepMinutes)
@@ -307,9 +376,7 @@ function PublicBookingForm({
 					})
 					if (firstDate) {
 						setDate(firstDate)
-						setMonthDate(
-							getMonthStart(parseDateString(firstDate)),
-						)
+						setMonthKey(getMonthKey(parseDateString(firstDate)))
 					}
 				}
 			} catch (error) {
@@ -326,7 +393,7 @@ function PublicBookingForm({
 		return () => {
 			cancelled = true
 		}
-	}, [masterId, salon.slug, scheduleVersion])
+	}, [masterId, salon.slug, scheduleVersion, setDate, setMonthKey])
 
 	function handleMasterChange(value: string) {
 		setMasterId(value)
@@ -335,7 +402,7 @@ function PublicBookingForm({
 		setWindows([])
 		setBookedSlots([])
 		setScheduleError(null)
-		setMonthDate(getMonthStart(new Date()))
+		setMonthKey(getMonthKey(new Date()))
 		setFieldErrors(current => ({
 			...current,
 			masterId: undefined,
@@ -683,7 +750,7 @@ function PublicBookingForm({
 						timeError={fieldErrors.startTime}
 						disabled={isPending}
 						onMonthChange={nextMonth =>
-							setMonthDate(getMonthStart(nextMonth))
+							setMonthKey(getMonthKey(nextMonth))
 						}
 						onSelectDate={nextDate => {
 							setDate(nextDate)
@@ -842,8 +909,13 @@ function ClientBookingsPanel({
 	onChanged: (updated?: Booking) => void
 }) {
 	const [cancelTarget, setCancelTarget] = useState<Booking | null>(null)
-	const [rescheduleTarget, setRescheduleTarget] =
-		useState<Booking | null>(null)
+	const [rescheduleTarget, setRescheduleTarget] = usePersistentState<
+		Booking | null
+	>(
+		buildStorageKey('public-booking', salon.slug, 'reschedule-target'),
+		null,
+		{ parse: parsePublicRescheduleTarget },
+	)
 	const [actionError, setActionError] = useState<string | null>(null)
 	const today = toDateString(new Date())
 	const currentBookings = sortAscending(
@@ -1141,11 +1213,35 @@ function PublicRescheduleDialog({
 	onClose: () => void
 	onSaved: (booking: Booking) => void
 }) {
-	const [date, setDate] = useState(booking.date)
-	const [startTime, setStartTime] = useState(booking.startTime)
-	const [monthDate, setMonthDate] = useState(() =>
-		getMonthStart(parseDateString(booking.date)),
+	const draftKey = (field: string) =>
+		buildStorageKey(
+			'public-booking',
+			salon.slug,
+			'reschedule',
+			booking.id,
+			field,
+		)
+	const [date, setDate, clearDate] = usePersistentState(
+		draftKey('date'),
+		booking.date,
+		{ parse: parseStringValue },
 	)
+	const [startTime, setStartTime, clearStartTime] = usePersistentState(
+		draftKey('startTime'),
+		booking.startTime,
+		{ parse: parseStringValue },
+	)
+	const [monthKey, setMonthKey, clearMonthKey] = usePersistentState(
+		draftKey('monthKey'),
+		getMonthKey(parseDateString(booking.date)),
+		{ parse: parseMonthKeyValue },
+	)
+	const monthDate = getMonthStart(parseDateString(`${monthKey}-01`))
+	const resetDraft = () => {
+		clearDate()
+		clearStartTime()
+		clearMonthKey()
+	}
 	const [windows, setWindows] = useState<BookingWindow[]>([])
 	const [bookedSlots, setBookedSlots] = useState<BookingSlotBooking[]>([])
 	const [stepMinutes, setStepMinutes] = useState(salon.bookingStepMinutes)
@@ -1221,6 +1317,7 @@ function PublicRescheduleDialog({
 				description: `${updated.serviceName} · ${formatBookingDate(updated.date)} в ${formatTime(updated.startTime)}`,
 				type: 'success',
 			})
+			resetDraft()
 			onSaved(updated)
 			onClose()
 		} catch (error) {
@@ -1235,6 +1332,7 @@ function PublicRescheduleDialog({
 			open
 			onOpenChange={open => {
 				if (!open && !isPending) {
+					resetDraft()
 					onClose()
 				}
 			}}
@@ -1273,7 +1371,7 @@ function PublicRescheduleDialog({
 							timeError={timeError}
 							disabled={isPending}
 							onMonthChange={nextMonth =>
-								setMonthDate(getMonthStart(nextMonth))
+								setMonthKey(getMonthKey(nextMonth))
 							}
 							onSelectDate={nextDate => {
 								setDate(nextDate)
@@ -1311,7 +1409,10 @@ function PublicRescheduleDialog({
 							type='button'
 							variant='outline'
 							disabled={isPending}
-							onClick={onClose}
+							onClick={() => {
+								resetDraft()
+								onClose()
+							}}
 						>
 							Отмена
 						</Button>

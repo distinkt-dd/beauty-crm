@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Frontend Beauty CRM
 
-## Getting Started
+Next.js 16 (App Router) + React 19 + TypeScript + Tailwind CSS 4 + shadcn/ui (Base UI).
 
-First, run the development server:
+## Запуск
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev            # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Переменные (опционально): `NEXT_PUBLIC_API_URL` (по умолчанию `http://localhost:3001`), `API_URL` для серверных запросов Next.js.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Скрипты
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Команда | Назначение |
+|---|---|
+| `npm run dev` | Dev-сервер Next.js (Turbopack). |
+| `npm run build` | Production-сборка. |
+| `npm run start` | Запуск production-сборки. |
+| `npm run lint` | ESLint. |
+| `npx tsc --noEmit` | Проверка типов. |
 
-## Learn More
+## Маршруты
 
-To learn more about Next.js, take a look at the following resources:
+- `/` — лендинг.
+- `/login`, `/register` — вход/регистрация; `/onboarding` — настройка профиля; `/invite/[token]` — принятие приглашения.
+- `/booking/[slug]` — публичная онлайн-запись и «Мои записи».
+- `/dashboard` — обзор + ссылка/QR публичной записи.
+- `/dashboard/bookings` — журнал записей и окна записи.
+- `/dashboard/clients` — клиентская база и карточки.
+- `/dashboard/services`, `/dashboard/masters`, `/dashboard/modules` — разделы владельца.
+- `/dashboard/analytics`, `/dashboard/profile`, `/showcase`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Особенности
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `src/proxy.ts` — обновление/проверка сессии (Next.js 16 proxy/middleware).
+- `src/lib/api/` — fetch-клиент с `credentials: include`, CSRF-заголовком, Zod-валидацией и авто-refresh при 401.
+- `src/lib/storage/local-storage-store.ts` — `usePersistentState` для черновиков форм в `localStorage` (публичная запись, переносы, форма записи владельца, окна/лимиты, вкладка журнала, быстрая запись из карточки клиента).
+- `src/lib/bookings/availability.ts` — расчёт слотов из окон, фильтрация занятых и прошедших слотов.
+- UI-компоненты — `src/components/ui/` (shadcn/ui), доменные компоненты — `src/components/<domain>/`.
 
-## Deploy on Vercel
+При правках Next.js 16 сверяйтесь с локальной документацией в `node_modules/next/dist/docs/` и `AGENTS.md`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Подробности: [`../docs/architecture.md`](../docs/architecture.md), [`../docs/user-guide.md`](../docs/user-guide.md), [`../docs/runbook.md`](../docs/runbook.md).

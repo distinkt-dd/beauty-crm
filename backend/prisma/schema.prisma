@@ -82,6 +82,7 @@ model Salon {
   invitations    SalonInvitation[]
   bookings       Booking[]
   bookingWindows BookingWindow[]
+  clientNotes    ClientNote[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -207,6 +208,7 @@ model SalonInvitation {
 
   salonId String @map("salon_id")
   email   String
+  token   String @unique
   status  InvitationStatus @default(PENDING)
 
   salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
@@ -217,6 +219,23 @@ model SalonInvitation {
   @@index([salonId])
   @@index([email])
   @@map("salon_invitations")
+}
+
+model ClientNote {
+  id String @id @default(uuid())
+
+  salonId     String  @map("salon_id")
+  clientPhone String  @map("client_phone")
+  notes       String?
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([salonId, clientPhone])
+  @@index([salonId])
+  @@map("client_notes")
 }
 
 model ShowcasePhoto {

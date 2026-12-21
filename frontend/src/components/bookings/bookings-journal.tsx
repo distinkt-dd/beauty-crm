@@ -9,6 +9,7 @@ import {
 	PencilIcon,
 	PlusIcon,
 	ScissorsIcon,
+	UserXIcon,
 	XCircleIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -47,7 +48,16 @@ import {
 } from '@/lib/bookings'
 import type { ProfileRole } from '@/lib/profile'
 import { servicesApi, type Service } from '@/lib/services'
+import {
+	buildStorageKey,
+	parsePersistedRecord,
+	usePersistentState,
+} from '@/lib/storage/local-storage-store'
 import { cn } from '@/lib/utils'
+
+const DIALOG_TARGET_DEFAULTS: { bookingId: string | null } = {
+	bookingId: null,
+}
 
 function sortBookings(items: Booking[]): Booking[] {
 	return [...items].sort((a, b) => {
@@ -58,20 +68,54 @@ function sortBookings(items: Booking[]): Booking[] {
 	})
 }
 
-export function BookingsJournal({ role }: { role: ProfileRole }) {
+export function BookingsJournal({
+	role,
+	storageScope,
+}: {
+	role: ProfileRole
+	storageScope: string
+}) {
 	const isOwner = role === 'OWNER'
 	const [bookings, setBookings] = useState<Booking[]>([])
 	const [services, setServices] = useState<Service[]>([])
 	const [limits, setLimits] = useState<BookingWindowLimits | null>(null)
 	const [loading, setLoading] = useState(true)
 	const [errorMessage, setErrorMessage] = useState<string | null>(null)
-	const [dialogTarget, setDialogTarget] = useState<{
-		booking: Booking | null
-	} | null>(null)
-	const [cancelTarget, setCancelTarget] = useState<Booking | null>(null)
-	const [rescheduleTarget, setRescheduleTarget] = useState<Booking | null>(
+	const [dialogTarget, setDialogTarget] = usePersistentState<{
+		bookingId: string | null
+	} | null>(
+		buildStorageKey(
+			'dashboard-bookings',
+			storageScope,
+			'booking-dialog-target',
+		),
 		null,
+		{
+			parse: value =>
+				parsePersistedRecord(value, DIALOG_TARGET_DEFAULTS),
+		},
 	)
+	const [cancelTarget, setCancelTarget] = useState<Booking | null>(null)
+	const [noShowTarget, setNoShowTarget] = useState<Booking | null>(null)
+	const [rescheduleTargetId, setRescheduleTargetId] = usePersistentState<
+		string | null
+	>(
+		buildStorageKey(
+			'dashboard-bookings',
+			storageScope,
+			'reschedule-target',
+		),
+		null,
+		{ parse: value => (typeof value === 'string' ? value : null) },
+	)
+	const dialogBooking =
+		dialogTarget?.bookingId
+			? (bookings.find(booking => booking.id === dialogTarget.bookingId) ??
+				null)
+			: null
+	const rescheduleBooking = rescheduleTargetId
+		? (bookings.find(booking => booking.id === rescheduleTargetId) ?? null)
+		: null
 
 	useEffect(() => {
 		let cancelled = false
@@ -111,6 +155,31 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 		}
 	}, [isOwner])
 
+	useEffect(() => {
+		if (loading) {
+			return
+		}
+		if (
+			dialogTarget?.bookingId &&
+			!bookings.some(booking => booking.id === dialogTarget.bookingId)
+		) {
+			setDialogTarget(null)
+		}
+		if (
+			rescheduleTargetId &&
+			!bookings.some(booking => booking.id === rescheduleTargetId)
+		) {
+			setRescheduleTargetId(null)
+		}
+	}, [
+		bookings,
+		dialogTarget,
+		loading,
+		rescheduleTargetId,
+		setDialogTarget,
+		setRescheduleTargetId,
+	])
+
 	function handleSaved(saved: Booking) {
 		setBookings(current => {
 			const exists = current.some(item => item.id === saved.id)
@@ -141,6 +210,30 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 				description: message,
 				type: 'error',
 			})
+		}
+	}
+
+	async function handleNoShow(booking: Booking) {
+		setErrorMessage(null)
+		try {
+			const updated = await bookingsApi.updateBooking(booking.id, {
+				status: 'NO_SHOW',
+			})
+			handleSaved(updated)
+			toast.add({
+				title: 'Отмечена неявка',
+				description: `${booking.clientName} · ${formatBookingDate(booking.date)} в ${formatTime(booking.startTime)}`,
+				type: 'warning',
+			})
+		} catch (error) {
+			const message = getBookingsErrorMessage(error)
+			setErrorMessage(message)
+			toast.add({
+				title: 'Не удалось отметить неявку',
+				description: message,
+				type: 'error',
+			})
+			throw error
 		}
 	}
 
@@ -186,14 +279,14 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 					<p className='text-sm text-muted-foreground'>
 						{isOwner
 							? 'Все записи клиентов салона: время, услуга, мастер, контакты и пожелания.'
-							: 'Ваши записи клиентов: можно подтвердить, перенести или отменить запись.'}
+							: 'Ваши записи клиентов: можно подтвердить, перенести, отменить запись или отметить неявку.'}
 					</p>
 				</div>
 				{isOwner && (
 					<Button
 						type='button'
 						disabled={loading}
-						onClick={() => setDialogTarget({ booking: null })}
+						onClick={() => setDialogTarget({ bookingId: null })}
 						className='h-10 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-brand hover:bg-primary-hover'
 					>
 						<PlusIcon aria-hidden='true' className='size-4' />
@@ -210,8 +303,9 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 					/>
 					<p>
 						Мастер видит назначенные ему записи и может подтверждать,
-						переносить или отменять их. Контактные данные, услугу и
-						мастера изменяет владелец салона.
+						переносить, отменять их или отмечать неявку клиента.
+						Контактные данные, услугу и мастера изменяет владелец
+						салона.
 					</p>
 				</div>
 			)}
@@ -331,7 +425,9 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 										<Button
 											type='button'
 											onClick={() =>
-												setDialogTarget({ booking: null })
+												setDialogTarget({
+													bookingId: null,
+												})
 											}
 											className='h-9 rounded-lg'
 										>
@@ -453,7 +549,8 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 																		variant='outline'
 																		onClick={() =>
 																			setDialogTarget({
-																				booking,
+																				bookingId:
+																					booking.id,
 																			})
 																		}
 																		className='rounded-lg'
@@ -484,6 +581,28 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 																			Отменить
 																		</Button>
 																	)}
+																	{(booking.status ===
+																		'CREATED' ||
+																		booking.status ===
+																			'CONFIRMED') && (
+																		<Button
+																			type='button'
+																			size='sm'
+																			variant='outline'
+																			onClick={() =>
+																				setNoShowTarget(
+																					booking,
+																				)
+																			}
+																			className='rounded-lg text-warning-foreground hover:text-warning-foreground'
+																		>
+																			<UserXIcon
+																				aria-hidden='true'
+																				className='size-3.5'
+																			/>
+																			Неявка
+																		</Button>
+																	)}
 																</div>
 															) : canManage ? (
 																<div className='flex flex-wrap items-center gap-1.5'>
@@ -512,8 +631,8 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 																		size='sm'
 																		variant='outline'
 																		onClick={() =>
-																			setRescheduleTarget(
-																				booking,
+																			setRescheduleTargetId(
+																				booking.id,
 																			)
 																		}
 																		className='rounded-lg'
@@ -541,6 +660,23 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 																		/>
 																		Отменить
 																	</Button>
+																	<Button
+																		type='button'
+																		size='sm'
+																		variant='outline'
+																		onClick={() =>
+																			setNoShowTarget(
+																				booking,
+																			)
+																		}
+																		className='rounded-lg text-warning-foreground hover:text-warning-foreground'
+																	>
+																		<UserXIcon
+																			aria-hidden='true'
+																			className='size-3.5'
+																		/>
+																		Неявка
+																	</Button>
 																</div>
 															) : (
 																<span className='text-muted-foreground'>
@@ -560,22 +696,39 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 				</>
 			)}
 
-			{dialogTarget && isOwner && (
-				<BookingDialog
-					booking={dialogTarget.booking}
-					services={services}
-					masters={masters}
-					bookings={bookings}
-					onClose={() => setDialogTarget(null)}
-					onSaved={handleSaved}
-				/>
-			)}
+			{dialogTarget &&
+				isOwner &&
+				!loading &&
+				(!dialogTarget.bookingId || dialogBooking) && (
+					<BookingDialog
+						key={dialogTarget.bookingId ?? 'new'}
+						booking={dialogBooking}
+						storageKey={buildStorageKey(
+							'dashboard-bookings',
+							storageScope,
+							'booking-dialog',
+							dialogTarget.bookingId ?? 'new',
+						)}
+						services={services}
+						masters={masters}
+						bookings={bookings}
+						onClose={() => setDialogTarget(null)}
+						onSaved={handleSaved}
+					/>
+				)}
 
-			{rescheduleTarget && !isOwner && (
+			{rescheduleBooking && !isOwner && (
 				<BookingRescheduleDialog
-					booking={rescheduleTarget}
+					key={rescheduleBooking.id}
+					booking={rescheduleBooking}
+					storageKey={buildStorageKey(
+						'dashboard-bookings',
+						storageScope,
+						'reschedule-dialog',
+						rescheduleBooking.id,
+					)}
 					bookings={bookings}
-					onClose={() => setRescheduleTarget(null)}
+					onClose={() => setRescheduleTargetId(null)}
 					onSaved={handleSaved}
 				/>
 			)}
@@ -593,6 +746,22 @@ export function BookingsJournal({ role }: { role: ProfileRole }) {
 					confirmLabel='Отменить запись'
 					pendingLabel='Отменяем...'
 					onConfirm={() => handleCancel(cancelTarget)}
+				/>
+			)}
+
+			{noShowTarget && (
+				<ConfirmDialog
+					open
+					onOpenChange={open => {
+						if (!open) {
+							setNoShowTarget(null)
+						}
+					}}
+					title='Отметить неявку клиента?'
+					description={`Клиент ${noShowTarget.clientName} не пришёл на запись ${formatBookingDate(noShowTarget.date)} в ${formatTime(noShowTarget.startTime)}. Запись получит статус «Неявка» и будет учтена в аналитике.`}
+					confirmLabel='Отметить неявку'
+					pendingLabel='Отмечаем...'
+					onConfirm={() => handleNoShow(noShowTarget)}
 				/>
 			)}
 		</div>

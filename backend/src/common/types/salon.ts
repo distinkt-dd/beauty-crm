@@ -30,6 +30,7 @@ export type TSalonJoinRequest = {
 export type TSalonInvitation = {
   id: string;
   email: string;
+  token: string;
   status: InvitationStatus;
   createdAt: Date;
   updatedAt: Date;

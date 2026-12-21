@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import type {
   TSalon,
   TSalonInvitation,
@@ -139,6 +140,7 @@ export class SalonsService {
     return this.salonsRepository.createInvitation({
       salonId: salon.id,
       email: dto.email,
+      token: randomBytes(24).toString('hex'),
     });
   }
 

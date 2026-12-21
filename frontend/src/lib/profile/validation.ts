@@ -8,6 +8,7 @@ import {
 } from '@/lib/api'
 
 import {
+	acceptInvitationSchema,
 	joinSalonSchema,
 	masterJoinModeSchema,
 	profileRoleSchema,
@@ -15,6 +16,8 @@ import {
 	updateProfileSchema,
 } from './schemas'
 import type {
+	AcceptInvitationPayload,
+	InvitationInfo,
 	JoinSalonPayload,
 	ProfileFieldErrors,
 	SetupProfilePayload,
@@ -65,6 +68,12 @@ const profileShowcasePhotoSchema = z.object({
 	id: z.string().min(1),
 	url: z.string().min(1),
 	createdAt: timestampSchema,
+})
+
+const invitationInfoSchema = z.object({
+	salonName: z.string().min(1),
+	email: z.string().min(1),
+	status: invitationStatusSchema,
 })
 
 const userProfileSchema = z.object({
@@ -118,6 +127,12 @@ export function getProfileFieldErrors(error: ZodError): ProfileFieldErrors {
 
 export const validateProfile: Validator<UserProfile> = value =>
 	parseSchema(userProfileSchema, value, 'response')
+
+export const validateInvitationInfo: Validator<InvitationInfo> = value =>
+	parseSchema(invitationInfoSchema, value, 'response')
+
+export const parseAcceptInvitationBody: Validator<AcceptInvitationPayload> =
+	value => parseSchema(acceptInvitationSchema, value, 'body')
 
 export const parseSetupProfileBody: Validator<SetupProfilePayload> = value =>
 	parseSchema(setupProfileSchema, value, 'body')

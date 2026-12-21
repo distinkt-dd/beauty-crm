@@ -28,5 +28,10 @@ async function ClientsContent() {
 	const profile = await requireCompletedProfile('/dashboard/clients')
 	const role = profile.role === 'OWNER' ? 'OWNER' : 'MASTER'
 
-	return <ClientsPanel role={role} />
+	return (
+		<ClientsPanel
+			role={role}
+			storageScope={`${profile.id}:${profile.salon?.id ?? profile.salon?.slug ?? 'salon'}`}
+		/>
+	)
 }

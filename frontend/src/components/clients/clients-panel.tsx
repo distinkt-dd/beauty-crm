@@ -4,13 +4,17 @@ import {
 	CalendarDaysIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	HistoryIcon,
+	PlusIcon,
 	ScissorsIcon,
 	SearchIcon,
+	StickyNoteIcon,
 	UsersIcon,
 	XIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { BookingDialog } from '@/components/bookings/booking-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,6 +24,13 @@ import {
 	CardHeader,
 	CardTitle,
 } from '@/components/ui/card'
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import {
 	Select,
@@ -38,12 +49,27 @@ import {
 	TableHeader,
 	TableRow,
 } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
+import { toast } from '@/components/ui/toast'
+import {
+	BOOKING_STATUS_META,
+	bookingsApi,
+	formatBookingDate,
+	formatBookingPrice,
+	formatTime as formatBookingTime,
+	getBookingsErrorMessage,
+	type Booking,
+	type MasterBookingWindowLimits,
+} from '@/lib/bookings'
 import {
 	clientsApi,
 	getClientsErrorMessage,
 	type Client,
+	type ClientDetail,
 } from '@/lib/clients'
 import type { ProfileRole } from '@/lib/profile'
+import { servicesApi, type Service } from '@/lib/services'
+import { buildStorageKey } from '@/lib/storage/local-storage-store'
 
 const PAGE_SIZE = 10
 
@@ -140,7 +166,13 @@ function getPageItems(currentPage: number, totalPages: number): PageItem[] {
 	return items
 }
 
-export function ClientsPanel({ role }: { role: ProfileRole }) {
+export function ClientsPanel({
+	role,
+	storageScope,
+}: {
+	role: ProfileRole
+	storageScope: string
+}) {
 	const isOwner = role === 'OWNER'
 	const [clients, setClients] = useState<Client[]>([])
 	const [loading, setLoading] = useState(true)
@@ -150,6 +182,18 @@ export function ClientsPanel({ role }: { role: ProfileRole }) {
 	const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('all')
 	const [visitsFilter, setVisitsFilter] = useState<VisitsFilter>('all')
 	const [page, setPage] = useState(1)
+	const [selectedPhone, setSelectedPhone] = useState<string | null>(null)
+	const [detail, setDetail] = useState<ClientDetail | null>(null)
+	const [detailLoading, setDetailLoading] = useState(false)
+	const [detailError, setDetailError] = useState<string | null>(null)
+	const [notesDraft, setNotesDraft] = useState('')
+	const [notesSaving, setNotesSaving] = useState(false)
+	const [quickBookingLoading, setQuickBookingLoading] = useState(false)
+	const [quickBookingData, setQuickBookingData] = useState<{
+		services: Service[]
+		masters: MasterBookingWindowLimits[]
+		bookings: Booking[]
+	} | null>(null)
 
 	useEffect(() => {
 		let cancelled = false
@@ -179,6 +223,113 @@ export function ClientsPanel({ role }: { role: ProfileRole }) {
 			cancelled = true
 		}
 	}, [])
+
+	async function reloadClients() {
+		const loadedClients = await clientsApi.getClients()
+		setClients(loadedClients)
+		setErrorMessage(null)
+	}
+
+	async function openClient(clientPhone: string) {
+		setSelectedPhone(clientPhone)
+		setDetail(null)
+		setDetailError(null)
+		setDetailLoading(true)
+		try {
+			const loaded = await clientsApi.getClient(clientPhone)
+			setDetail(loaded)
+			setNotesDraft(loaded.notes ?? '')
+		} catch (error) {
+			setDetailError(getClientsErrorMessage(error))
+		} finally {
+			setDetailLoading(false)
+		}
+	}
+
+	function closeClient() {
+		setSelectedPhone(null)
+		setDetail(null)
+		setDetailError(null)
+		setNotesDraft('')
+	}
+
+	async function handleSaveNotes() {
+		if (!selectedPhone || notesSaving) {
+			return
+		}
+		setNotesSaving(true)
+		try {
+			const updated = await clientsApi.updateClientNote(
+				selectedPhone,
+				notesDraft.trim() || null,
+			)
+			setDetail(updated)
+			setNotesDraft(updated.notes ?? '')
+			setClients(current =>
+				current.map(client =>
+					client.clientPhone === updated.clientPhone
+						? { ...client, notes: updated.notes }
+						: client,
+				),
+			)
+			toast.add({
+				title: 'Заметка сохранена',
+				description: `Карточка клиента ${updated.clientName} обновлена.`,
+				type: 'success',
+			})
+		} catch (error) {
+			toast.add({
+				title: 'Не удалось сохранить заметку',
+				description: getClientsErrorMessage(error),
+				type: 'error',
+			})
+		} finally {
+			setNotesSaving(false)
+		}
+	}
+
+	async function handleStartQuickBooking() {
+		if (!detail || quickBookingLoading || !isOwner) {
+			return
+		}
+		setQuickBookingLoading(true)
+		try {
+			const [services, limits, bookings] = await Promise.all([
+				servicesApi.getServices(),
+				bookingsApi.getWindowLimits(),
+				bookingsApi.getBookings(),
+			])
+			setQuickBookingData({
+				services,
+				masters: limits.masters,
+				bookings,
+			})
+		} catch (error) {
+			toast.add({
+				title: 'Не удалось открыть форму записи',
+				description: getBookingsErrorMessage(error),
+				type: 'error',
+			})
+		} finally {
+			setQuickBookingLoading(false)
+		}
+	}
+
+	async function handleQuickBookingSaved() {
+		setQuickBookingData(null)
+		try {
+			await reloadClients()
+			if (selectedPhone) {
+				await openClient(selectedPhone)
+			}
+		} catch (error) {
+			toast.add({
+				title: 'Не удалось обновить список клиентов',
+				description: getClientsErrorMessage(error),
+				type: 'error',
+			})
+		}
+	}
 
 	const masterOptions = useMemo(() => {
 		const names = new Set<string>()
@@ -522,8 +673,11 @@ export function ClientsPanel({ role }: { role: ProfileRole }) {
 													Потрачено
 												</TableHead>
 												<TableHead>Мастер</TableHead>
-												<TableHead className='pr-4 sm:pr-6'>
+												<TableHead>
 													Последняя услуга
+												</TableHead>
+												<TableHead className='pr-4 sm:pr-6'>
+													Действия
 												</TableHead>
 											</TableRow>
 										</TableHeader>
@@ -599,7 +753,7 @@ export function ClientsPanel({ role }: { role: ProfileRole }) {
 															</div>
 														)}
 													</TableCell>
-													<TableCell className='pr-4 align-top sm:pr-6'>
+													<TableCell className='align-top'>
 														<div className='flex items-start gap-1.5'>
 															<ScissorsIcon
 																aria-hidden='true'
@@ -613,6 +767,25 @@ export function ClientsPanel({ role }: { role: ProfileRole }) {
 																</div>
 															</div>
 														</div>
+													</TableCell>
+													<TableCell className='pr-4 align-top sm:pr-6'>
+														<Button
+															type='button'
+															size='sm'
+															variant='outline'
+															onClick={() =>
+																void openClient(
+																	client.clientPhone,
+																)
+															}
+															className='rounded-lg'
+														>
+															<HistoryIcon
+																aria-hidden='true'
+																className='size-3.5'
+															/>
+															Карточка
+														</Button>
 													</TableCell>
 												</TableRow>
 											))}
@@ -710,6 +883,246 @@ export function ClientsPanel({ role }: { role: ProfileRole }) {
 						)}
 					</div>
 				</>
+			)}
+
+			<Dialog
+				open={selectedPhone !== null}
+				onOpenChange={open => {
+					if (!open) {
+						closeClient()
+					}
+				}}
+			>
+				<DialogContent className='max-h-[92dvh] w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] overflow-y-auto p-4 sm:w-full sm:max-w-3xl'>
+					<DialogHeader>
+						<DialogTitle>
+							{detail?.clientName ??
+								'Карточка клиента'}
+						</DialogTitle>
+						<DialogDescription>
+							{detail
+								? `${detail.clientPhone}${detail.clientEmail ? ` · ${detail.clientEmail}` : ''}`
+								: 'Загружаем данные клиента...'}
+						</DialogDescription>
+					</DialogHeader>
+
+					{detailLoading ? (
+						<div className='flex items-center justify-center py-12'>
+							<Spinner className='size-5 text-muted-foreground' />
+						</div>
+					) : detailError ? (
+						<p
+							role='alert'
+							className='rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive'
+						>
+							{detailError}
+						</p>
+					) : detail ? (
+						<div className='flex flex-col gap-5'>
+							<div className='grid grid-cols-2 gap-3 sm:grid-cols-4'>
+								<div className='rounded-xl border border-border bg-surface-warm/60 p-3'>
+									<p className='text-xs text-muted-foreground'>
+										Визитов
+									</p>
+									<p className='font-heading text-lg font-semibold'>
+										{detail.visitsCount}
+									</p>
+								</div>
+								<div className='rounded-xl border border-border bg-surface-warm/60 p-3'>
+									<p className='text-xs text-muted-foreground'>
+										Сумма
+									</p>
+									<p className='font-heading text-lg font-semibold'>
+										{formatPrice(detail.totalSpent)}
+									</p>
+								</div>
+								<div className='rounded-xl border border-border bg-surface-warm/60 p-3'>
+									<p className='text-xs text-muted-foreground'>
+										Первый визит
+									</p>
+									<p className='text-sm font-medium'>
+										{formatClientDate(
+											detail.firstVisitDate,
+										)}
+									</p>
+								</div>
+								<div className='rounded-xl border border-border bg-surface-warm/60 p-3'>
+									<p className='text-xs text-muted-foreground'>
+										Последний визит
+									</p>
+									<p className='text-sm font-medium'>
+										{formatClientDate(
+											detail.lastVisitDate,
+										)}
+									</p>
+								</div>
+							</div>
+
+							{isOwner && (
+								<div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/15 bg-accent/40 px-3.5 py-3'>
+									<p className='text-sm text-accent-foreground'>
+										Записать клиента повторно в этот
+										салон.
+									</p>
+									<Button
+										type='button'
+										disabled={quickBookingLoading}
+										onClick={() =>
+											void handleStartQuickBooking()
+										}
+										className='h-9 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-brand hover:bg-primary-hover'
+									>
+										{quickBookingLoading ? (
+											<Spinner className='size-4' />
+										) : (
+											<PlusIcon
+												aria-hidden='true'
+												className='size-4'
+											/>
+										)}
+										Новая запись
+									</Button>
+								</div>
+							)}
+
+							<div className='flex flex-col gap-2'>
+								<label
+									htmlFor='client-card-notes'
+									className='flex items-center gap-2 text-sm font-medium'
+								>
+									<StickyNoteIcon
+										aria-hidden='true'
+										className='size-4 text-primary'
+									/>
+									Заметки о клиенте
+								</label>
+								<Textarea
+									id='client-card-notes'
+									placeholder='Предпочтения, аллергии, особенности ухода...'
+									maxLength={2000}
+									className='min-h-24 rounded-lg px-3.5 text-sm'
+									value={notesDraft}
+									onChange={event =>
+										setNotesDraft(event.target.value)
+									}
+								/>
+								<div className='flex items-center justify-between gap-3'>
+									<span className='text-xs text-muted-foreground'>
+										Видны только сотрудникам салона
+									</span>
+									<Button
+										type='button'
+										size='sm'
+										disabled={
+											notesSaving ||
+											(notesDraft.trim() ||
+												'') ===
+												(detail.notes ?? '')
+										}
+										onClick={() => void handleSaveNotes()}
+										className='rounded-lg'
+									>
+										{notesSaving
+											? 'Сохраняем...'
+											: 'Сохранить заметку'}
+									</Button>
+								</div>
+							</div>
+
+							<div className='flex flex-col gap-2.5'>
+								<h3 className='flex items-center gap-2 font-heading text-sm font-semibold'>
+									<HistoryIcon
+										aria-hidden='true'
+										className='size-4 text-primary'
+									/>
+									История визитов
+									<Badge variant='secondary'>
+										{detail.bookings.length}
+									</Badge>
+								</h3>
+								{detail.bookings.length === 0 ? (
+									<p className='rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground'>
+										Записей пока нет.
+									</p>
+								) : (
+									<div className='flex flex-col gap-2'>
+										{detail.bookings.map(visit => {
+											const status =
+												BOOKING_STATUS_META[
+													visit.status
+												]
+											return (
+												<div
+													key={visit.id}
+													className='flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border bg-surface-warm/50 p-3'
+												>
+													<div className='min-w-0'>
+														<p className='font-medium'>
+															{formatBookingDate(
+																visit.date,
+															)}{' '}
+															в{' '}
+															{formatBookingTime(
+																visit.startTime,
+															)}
+														</p>
+														<p className='text-sm text-muted-foreground'>
+															{visit.serviceName}{' '}
+															· {visit.masterName}
+														</p>
+														{visit.wishes ? (
+															<p className='mt-1 text-xs whitespace-pre-line text-muted-foreground'>
+																{visit.wishes}
+															</p>
+														) : null}
+													</div>
+													<div className='flex flex-col items-end gap-1.5'>
+														<Badge
+															variant='outline'
+															className={
+																status.className
+															}
+														>
+															{status.label}
+														</Badge>
+														<span className='text-sm font-medium'>
+															{formatBookingPrice(
+																visit.servicePrice,
+															)}
+														</span>
+													</div>
+												</div>
+											)
+										})}
+									</div>
+								)}
+							</div>
+						</div>
+					) : null}
+				</DialogContent>
+			</Dialog>
+
+			{quickBookingData && detail && isOwner && (
+				<BookingDialog
+					key={detail.clientPhone}
+					booking={null}
+					storageKey={buildStorageKey(
+						'dashboard-clients',
+						storageScope,
+						'booking-dialog',
+						detail.clientPhone,
+					)}
+					initialClient={{
+						name: detail.clientName,
+						phone: detail.clientPhone,
+						email: detail.clientEmail,
+					}}
+					services={quickBookingData.services}
+					masters={quickBookingData.masters}
+					bookings={quickBookingData.bookings}
+					onClose={() => setQuickBookingData(null)}
+					onSaved={() => void handleQuickBookingSaved()}
+				/>
 			)}
 		</section>
 	)

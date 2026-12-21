@@ -13,10 +13,14 @@ import type {
 } from '../../common/types/public-booking.js';
 import {
   BookingStatus,
+  Prisma,
   SalonRole,
 } from '../../generated/prisma/client.js';
 import { normalizePhone } from '../auth/dto/registration-user.dto.js';
-import { isTimeAlignedToStep } from './booking-time.js';
+import {
+  isDateTimeInPast,
+  isTimeAlignedToStep,
+} from './booking-time.js';
 import { CreateBookingDto } from './dto/create-booking.dto.js';
 import { CreatePublicBookingDto } from './dto/create-public-booking.dto.js';
 import { UpdateBookingDto } from './dto/update-booking.dto.js';
@@ -90,6 +94,12 @@ export class BookingsService {
       throw new BadRequestException('Укажите корректную дату записи!');
     }
 
+    if (isDateTimeInPast(dto.date, dto.startTime)) {
+      throw new BadRequestException(
+        'Нельзя записаться на прошедшее время!',
+      );
+    }
+
     const service = await this.bookingsRepository.findService(
       membership.salonId,
       dto.serviceId,
@@ -139,21 +149,23 @@ export class BookingsService {
       }
     }
 
-    return this.bookingsRepository.createBooking({
-      salonId: membership.salonId,
-      clientName: dto.clientName,
-      clientPhone: dto.clientPhone,
-      clientEmail: normalizeOptionalText(dto.clientEmail),
-      serviceId: service.id,
-      serviceName: service.name,
-      servicePrice: service.price,
-      masterId: master.id,
-      masterName: master.name,
-      date: dto.date,
-      startTime: dto.startTime,
-      wishes: normalizeOptionalText(dto.wishes),
-      status,
-    });
+    return this.saveBooking(() =>
+      this.bookingsRepository.createBooking({
+        salonId: membership.salonId,
+        clientName: dto.clientName,
+        clientPhone: dto.clientPhone,
+        clientEmail: normalizeOptionalText(dto.clientEmail),
+        serviceId: service.id,
+        serviceName: service.name,
+        servicePrice: service.price,
+        masterId: master.id,
+        masterName: master.name,
+        date: dto.date,
+        startTime: dto.startTime,
+        wishes: normalizeOptionalText(dto.wishes),
+        status,
+      }),
+    );
   }
 
   async updateBooking(
@@ -191,10 +203,11 @@ export class BookingsService {
       if (
         dto.status !== undefined &&
         dto.status !== BookingStatus.CONFIRMED &&
-        dto.status !== BookingStatus.CANCELLED
+        dto.status !== BookingStatus.CANCELLED &&
+        dto.status !== BookingStatus.NO_SHOW
       ) {
         throw new ForbiddenException(
-          'Мастер может только подтвердить, перенести или отменить запись!',
+          'Мастер может только подтвердить, перенести, отменить запись или отметить неявку!',
         );
       }
     }
@@ -253,6 +266,11 @@ export class BookingsService {
       isActiveStatus(nextStatus) &&
       (scheduleChanged || reactivating)
     ) {
+      if (isDateTimeInPast(nextDate, nextStartTime)) {
+        throw new BadRequestException(
+          'Нельзя записаться на прошедшее время!',
+        );
+      }
       const stepMinutes = membership.salon.bookingStepMinutes;
       if (!isTimeAlignedToStep(nextStartTime, stepMinutes)) {
         throw new BadRequestException(
@@ -290,38 +308,40 @@ export class BookingsService {
       }
     }
 
-    return this.bookingsRepository.updateBooking(booking.id, {
-      ...(dto.clientName !== undefined
-        ? { clientName: dto.clientName }
-        : {}),
-      ...(dto.clientPhone !== undefined
-        ? { clientPhone: dto.clientPhone }
-        : {}),
-      ...(dto.clientEmail !== undefined
-        ? { clientEmail: normalizeOptionalText(dto.clientEmail) }
-        : {}),
-      ...(service
-        ? {
-            serviceId: service.id,
-            serviceName: service.name,
-            servicePrice: service.price,
-          }
-        : {}),
-      ...(master
-        ? {
-            masterId: master.id,
-            masterName: master.name,
-          }
-        : {}),
-      ...(dto.date !== undefined ? { date: dto.date } : {}),
-      ...(dto.startTime !== undefined
-        ? { startTime: dto.startTime }
-        : {}),
-      ...(dto.wishes !== undefined
-        ? { wishes: normalizeOptionalText(dto.wishes) }
-        : {}),
-      ...(dto.status !== undefined ? { status: dto.status } : {}),
-    });
+    return this.saveBooking(() =>
+      this.bookingsRepository.updateBooking(booking.id, {
+        ...(dto.clientName !== undefined
+          ? { clientName: dto.clientName }
+          : {}),
+        ...(dto.clientPhone !== undefined
+          ? { clientPhone: dto.clientPhone }
+          : {}),
+        ...(dto.clientEmail !== undefined
+          ? { clientEmail: normalizeOptionalText(dto.clientEmail) }
+          : {}),
+        ...(service
+          ? {
+              serviceId: service.id,
+              serviceName: service.name,
+              servicePrice: service.price,
+            }
+          : {}),
+        ...(master
+          ? {
+              masterId: master.id,
+              masterName: master.name,
+            }
+          : {}),
+        ...(dto.date !== undefined ? { date: dto.date } : {}),
+        ...(dto.startTime !== undefined
+          ? { startTime: dto.startTime }
+          : {}),
+        ...(dto.wishes !== undefined
+          ? { wishes: normalizeOptionalText(dto.wishes) }
+          : {}),
+        ...(dto.status !== undefined ? { status: dto.status } : {}),
+      }),
+    );
   }
 
   async getPublicSalon(slug: string): Promise<TPublicSalon> {
@@ -412,21 +432,23 @@ export class BookingsService {
       startTime: dto.startTime,
     });
 
-    return this.bookingsRepository.createBooking({
-      salonId: salon.id,
-      clientName: dto.clientName,
-      clientPhone: normalizePublicPhone(dto.clientPhone),
-      clientEmail: normalizeOptionalText(dto.clientEmail),
-      serviceId: service.id,
-      serviceName: service.name,
-      servicePrice: service.price,
-      masterId: master.id,
-      masterName: master.name,
-      date: dto.date,
-      startTime: dto.startTime,
-      wishes: normalizeOptionalText(dto.wishes),
-      status: BookingStatus.CREATED,
-    });
+    return this.saveBooking(() =>
+      this.bookingsRepository.createBooking({
+        salonId: salon.id,
+        clientName: dto.clientName,
+        clientPhone: normalizePublicPhone(dto.clientPhone),
+        clientEmail: normalizeOptionalText(dto.clientEmail),
+        serviceId: service.id,
+        serviceName: service.name,
+        servicePrice: service.price,
+        masterId: master.id,
+        masterName: master.name,
+        date: dto.date,
+        startTime: dto.startTime,
+        wishes: normalizeOptionalText(dto.wishes),
+        status: BookingStatus.CREATED,
+      }),
+    );
   }
 
   async updatePublicBooking(
@@ -453,9 +475,11 @@ export class BookingsService {
     }
 
     if (dto.status === BookingStatus.CANCELLED) {
-      return this.bookingsRepository.updateBooking(booking.id, {
-        status: BookingStatus.CANCELLED,
-      });
+      return this.saveBooking(() =>
+        this.bookingsRepository.updateBooking(booking.id, {
+          status: BookingStatus.CANCELLED,
+        }),
+      );
     }
 
     const hasScheduleChanges =
@@ -493,13 +517,31 @@ export class BookingsService {
       excludeBookingId: booking.id,
     });
 
-    return this.bookingsRepository.updateBooking(booking.id, {
-      ...(master
-        ? { masterId: master.id, masterName: master.name }
-        : {}),
-      date: nextDate,
-      startTime: nextStartTime,
-    });
+    return this.saveBooking(() =>
+      this.bookingsRepository.updateBooking(booking.id, {
+        ...(master
+          ? { masterId: master.id, masterName: master.name }
+          : {}),
+        date: nextDate,
+        startTime: nextStartTime,
+      }),
+    );
+  }
+
+  private async saveBooking<T>(operation: () => Promise<T>): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'У мастера уже есть запись на это время!',
+        );
+      }
+      throw error;
+    }
   }
 
   private async ensureSlotAvailable(params: {
@@ -518,6 +560,11 @@ export class BookingsService {
       startTime,
       excludeBookingId,
     } = params;
+    if (isDateTimeInPast(date, startTime)) {
+      throw new BadRequestException(
+        'Нельзя записаться на прошедшее время!',
+      );
+    }
     if (!isTimeAlignedToStep(startTime, stepMinutes)) {
       throw new BadRequestException(
         `Время записи должно быть кратно шагу записи — ${stepMinutes} мин!`,

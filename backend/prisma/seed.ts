@@ -26,6 +26,7 @@ function addDays(base: Date, offset: number): Date {
 }
 
 async function clearDemoData(): Promise<void> {
+  await prisma.clientNote.deleteMany();
   await prisma.bookingWindow.deleteMany();
   await prisma.booking.deleteMany();
   await prisma.servicePhoto.deleteMany();
@@ -320,7 +321,28 @@ async function main(): Promise<void> {
         wishes: null,
         status: BookingStatus.CREATED,
       },
+      {
+        salonId: salon.id,
+        ...clientMaria,
+        serviceId: haircut.id,
+        serviceName: haircut.name,
+        servicePrice: haircut.price,
+        masterId: hairMembership.id,
+        masterName: masterHair.name ?? masterHair.email,
+        date: toDateString(addDays(today, -4)),
+        startTime: '12:00',
+        wishes: null,
+        status: BookingStatus.NO_SHOW,
+      },
     ],
+  });
+
+  await prisma.clientNote.create({
+    data: {
+      salonId: salon.id,
+      clientPhone: clientAnna.clientPhone,
+      notes: 'Предпочитает нюдовые оттенки, чувствительная кутикула.',
+    },
   });
 
   console.log('Seed completed.');

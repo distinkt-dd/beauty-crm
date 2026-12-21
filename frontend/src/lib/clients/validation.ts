@@ -6,13 +6,15 @@ import {
 	type ApiValidationTarget,
 	type Validator,
 } from '@/lib/api'
+import { bookingStatusSchema } from '@/lib/bookings/schemas'
 
-import type { Client } from './types'
+import type { Client, ClientDetail } from './types'
 
 const clientSchema = z.object({
 	clientPhone: z.string().min(1),
 	clientName: z.string().min(1),
 	clientEmail: z.string().nullable(),
+	notes: z.string().nullable(),
 	visitsCount: z.number().int().nonnegative(),
 	lastVisitDate: z.string().min(1),
 	lastVisitTime: z.string().min(1),
@@ -21,6 +23,21 @@ const clientSchema = z.object({
 	lastServiceName: z.string().min(1),
 	lastMasterName: z.string().min(1),
 	masterNames: z.array(z.string().min(1)),
+})
+
+const clientVisitSchema = z.object({
+	id: z.string().min(1),
+	serviceName: z.string().min(1),
+	servicePrice: z.number().int(),
+	masterName: z.string().min(1),
+	date: z.string().min(1),
+	startTime: z.string().min(1),
+	wishes: z.string().nullable(),
+	status: bookingStatusSchema,
+})
+
+const clientDetailSchema = clientSchema.extend({
+	bookings: z.array(clientVisitSchema),
 })
 
 function parseSchema<T>(
@@ -40,3 +57,6 @@ function parseSchema<T>(
 
 export const validateClients: Validator<Client[]> = value =>
 	parseSchema(z.array(clientSchema), value, 'response')
+
+export const validateClientDetail: Validator<ClientDetail> = value =>
+	parseSchema(clientDetailSchema, value, 'response')

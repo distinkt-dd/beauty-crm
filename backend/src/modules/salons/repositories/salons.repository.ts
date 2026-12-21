@@ -40,6 +40,7 @@ const JOIN_REQUEST_SELECT = {
 const INVITATION_SELECT = {
   id: true,
   email: true,
+  token: true,
   status: true,
   createdAt: true,
   updatedAt: true,
@@ -220,6 +221,7 @@ export class SalonsRepository {
   async createInvitation(data: {
     salonId: string;
     email: string;
+    token: string;
   }): Promise<TSalonInvitation> {
     return this.prismaService.salonInvitation.create({
       data: {

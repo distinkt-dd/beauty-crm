@@ -284,6 +284,101 @@ export class ProfileRepository {
     });
   }
 
+  async findInvitationByToken(token: string): Promise<{
+    id: string;
+    salonId: string;
+    salonName: string;
+    email: string;
+    status: InvitationStatus;
+  } | null> {
+    const invitation = await this.prismaService.salonInvitation.findUnique({
+      where: { token },
+      select: {
+        id: true,
+        salonId: true,
+        email: true,
+        status: true,
+        salon: { select: { name: true } },
+      },
+    });
+    if (!invitation) {
+      return null;
+    }
+
+    return {
+      id: invitation.id,
+      salonId: invitation.salonId,
+      salonName: invitation.salon.name,
+      email: invitation.email,
+      status: invitation.status,
+    };
+  }
+
+  async acceptInvitationByToken(params: {
+    invitationId: string;
+    token: string;
+    email: string;
+    salonId: string;
+    userId: string;
+    name: string;
+  }): Promise<boolean> {
+    return this.prismaService.$transaction(async (tx) => {
+      const updated = await tx.salonInvitation.updateMany({
+        where: {
+          id: params.invitationId,
+          token: params.token,
+          email: params.email,
+          status: InvitationStatus.PENDING,
+        },
+        data: { status: InvitationStatus.ACCEPTED },
+      });
+      if (updated.count !== 1) {
+        return false;
+      }
+
+      await tx.user.update({
+        where: { id: params.userId },
+        data: {
+          name: params.name,
+          role: SalonRole.MASTER,
+        },
+        select: { id: true },
+      });
+      await tx.salonMembership.create({
+        data: {
+          salonId: params.salonId,
+          userId: params.userId,
+          role: SalonRole.MASTER,
+        },
+      });
+      await tx.salonJoinRequest.updateMany({
+        where: {
+          userId: params.userId,
+          status: JoinRequestStatus.PENDING,
+        },
+        data: { status: JoinRequestStatus.CANCELLED },
+      });
+
+      return true;
+    });
+  }
+
+  async declineInvitationByToken(
+    token: string,
+    email: string,
+  ): Promise<boolean> {
+    const updated = await this.prismaService.salonInvitation.updateMany({
+      where: {
+        token,
+        email,
+        status: InvitationStatus.PENDING,
+      },
+      data: { status: InvitationStatus.DECLINED },
+    });
+
+    return updated.count === 1;
+  }
+
   async acceptInvitation(
     invitationId: string,
     email: string,

@@ -6,15 +6,19 @@ import {
 } from '@/lib/api'
 
 import type {
+	AcceptInvitationPayload,
+	InvitationInfo,
 	JoinSalonPayload,
 	SetupProfilePayload,
 	UpdateProfilePayload,
 	UserProfile,
 } from './types'
 import {
+	parseAcceptInvitationBody,
 	parseJoinSalonBody,
 	parseSetupProfileBody,
 	parseUpdateProfileBody,
+	validateInvitationInfo,
 	validateProfile,
 } from './validation'
 
@@ -103,6 +107,36 @@ export function createProfileApi(client: ApiClient = api) {
 		declineInvitation(invitationId: string) {
 			return client.post<UserProfile, Record<string, never>>(
 				`/profile/invitations/${encodeURIComponent(invitationId)}/decline`,
+				{},
+				{
+					validateResponse: validateProfile,
+				},
+			)
+		},
+		getInvitationByToken(token: string) {
+			return client.get<InvitationInfo>(
+				`/invitations/${encodeURIComponent(token)}`,
+				{
+					validateResponse: validateInvitationInfo,
+				},
+			)
+		},
+		acceptInvitationByToken(
+			token: string,
+			payload: AcceptInvitationPayload = {},
+		) {
+			return client.post<UserProfile, AcceptInvitationPayload>(
+				`/invitations/${encodeURIComponent(token)}/accept`,
+				payload,
+				{
+					validateBody: parseAcceptInvitationBody,
+					validateResponse: validateProfile,
+				},
+			)
+		},
+		declineInvitationByToken(token: string) {
+			return client.post<UserProfile, Record<string, never>>(
+				`/invitations/${encodeURIComponent(token)}/decline`,
 				{},
 				{
 					validateResponse: validateProfile,

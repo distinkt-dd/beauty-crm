@@ -5,6 +5,7 @@ export {
 	getBookingSlotsForDate,
 	getBookingTimeOptions,
 	getFirstAvailableDate,
+	isBookingDateTimeInPast,
 	isBookingOccupyingSlot,
 	isBookingTimeAlignedToStep,
 	minutesToTime,
