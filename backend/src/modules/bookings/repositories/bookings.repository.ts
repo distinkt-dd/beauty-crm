@@ -471,10 +471,10 @@ export class BookingsRepository {
         masterId,
         date,
         startTime: { lt: endTime },
-        endTime: { gte: endTime },
+        endTime: { gt: startTime },
       },
       select: { id: true },
-    });;
+    });
   }
 
   async countBookingWindowsInMonth(
