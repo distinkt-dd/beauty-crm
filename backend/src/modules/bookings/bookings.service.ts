@@ -17,6 +17,7 @@ import {
   SalonRole,
 } from '../../generated/prisma/client.js';
 import { normalizePhone } from '../auth/dto/registration-user.dto.js';
+import { assertBookingStatusTransition, canPublicChangeBooking } from './booking-status.js';
 import {
   isDateTimeInPast,
   isTimeAlignedToStep,
@@ -83,6 +84,19 @@ export class BookingsService {
       membership.salonId,
       masterId,
     );
+  }
+
+  async getBookingStatusHistory(userId: string, bookingId: string) {
+    const membership = await this.getOwnerMembership(userId);
+    if (!await this.bookingsRepository.findBooking(membership.salonId, bookingId)) {
+      throw new NotFoundException('Запись не найдена');
+    }
+    return this.bookingsRepository.findBookingStatusHistory(membership.salonId, bookingId);
+  }
+
+  async getAuditLog(userId: string) {
+    const membership = await this.getOwnerMembership(userId);
+    return this.bookingsRepository.findAuditLog(membership.salonId);
   }
 
   async createBooking(
@@ -164,7 +178,7 @@ export class BookingsService {
         startTime: dto.startTime,
         wishes: normalizeOptionalText(dto.wishes),
         status,
-      }),
+      }, userId),
     );
   }
 
@@ -255,10 +269,14 @@ export class BookingsService {
     const nextDate = dto.date ?? booking.date;
     const nextStartTime = dto.startTime ?? booking.startTime;
     const nextStatus = dto.status ?? booking.status;
+    assertBookingStatusTransition(booking.status, nextStatus);
     const scheduleChanged =
       nextMasterId !== booking.masterId ||
       nextDate !== booking.date ||
       nextStartTime !== booking.startTime;
+    if (scheduleChanged && !canPublicChangeBooking(booking.status)) {
+      throw new BadRequestException('Нельзя перенести завершённую, отменённую запись или неявку');
+    }
     const reactivating =
       !isActiveStatus(booking.status) && isActiveStatus(nextStatus);
     if (
@@ -340,7 +358,7 @@ export class BookingsService {
           ? { wishes: normalizeOptionalText(dto.wishes) }
           : {}),
         ...(dto.status !== undefined ? { status: dto.status } : {}),
-      }),
+      }, booking, userId),
     );
   }
 
@@ -447,7 +465,7 @@ export class BookingsService {
         startTime: dto.startTime,
         wishes: normalizeOptionalText(dto.wishes),
         status: BookingStatus.CREATED,
-      }),
+      }, null),
     );
   }
 
@@ -468,7 +486,7 @@ export class BookingsService {
     if (!booking || booking.clientPhone !== clientPhone) {
       throw new NotFoundException('Запись не найдена!');
     }
-    if (!isActiveStatus(booking.status)) {
+    if (!canPublicChangeBooking(booking.status)) {
       throw new ConflictException(
         'Нельзя изменить отменённую или завершённую запись!',
       );
@@ -478,7 +496,7 @@ export class BookingsService {
       return this.saveBooking(() =>
         this.bookingsRepository.updateBooking(booking.id, {
           status: BookingStatus.CANCELLED,
-        }),
+        }, booking, null),
       );
     }
 
@@ -524,7 +542,7 @@ export class BookingsService {
           : {}),
         date: nextDate,
         startTime: nextStartTime,
-      }),
+      }, booking, null),
     );
   }
 

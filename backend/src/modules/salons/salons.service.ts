@@ -79,6 +79,7 @@ export class SalonsService {
       salon.id,
       request.id,
       request.userId,
+      userId,
     );
     if (!approved) {
       throw new ConflictException('Запрос уже обработан!');
@@ -141,7 +142,7 @@ export class SalonsService {
       salonId: salon.id,
       email: dto.email,
       token: randomBytes(24).toString('hex'),
-    });
+    }, userId);
   }
 
   async deleteInvitation(
@@ -160,6 +161,7 @@ export class SalonsService {
     const deleted = await this.salonsRepository.deleteInvitation(
       salon.id,
       invitation.id,
+      userId,
     );
     if (!deleted) {
       throw new NotFoundException('Приглашение не найдено!');
@@ -200,7 +202,7 @@ export class SalonsService {
     await this.salonsRepository.updateMasterUser(master.userId, {
       ...(dto.name !== undefined ? { name: dto.name } : {}),
       ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
-    });
+    }, { salonId: salon.id, masterId: master.id, actorUserId: userId });
 
     const updatedMaster = await this.salonsRepository.findMaster(
       salon.id,
@@ -223,6 +225,7 @@ export class SalonsService {
     const deleted = await this.salonsRepository.deleteMaster(
       salon.id,
       master.id,
+      userId,
     );
     if (!deleted) {
       throw new NotFoundException('Мастер не найден!');

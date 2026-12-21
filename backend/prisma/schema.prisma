@@ -83,6 +83,7 @@ model Salon {
   bookings       Booking[]
   bookingWindows BookingWindow[]
   clientNotes    ClientNote[]
+  auditEntries   AuditLog[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -273,6 +274,7 @@ model Booking {
   salon   Salon            @relation(fields: [salonId], references: [id], onDelete: Cascade)
   service Service?         @relation(fields: [serviceId], references: [id], onDelete: SetNull)
   master  SalonMembership? @relation(fields: [masterId], references: [id], onDelete: SetNull)
+  statusHistory BookingStatusHistory[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -280,6 +282,35 @@ model Booking {
   @@index([salonId, date])
   @@index([masterId, date])
   @@map("bookings")
+}
+
+model BookingStatusHistory {
+  id              String         @id @default(uuid())
+  bookingId       String         @map("booking_id")
+  fromStatus      BookingStatus? @map("from_status")
+  toStatus        BookingStatus  @map("to_status")
+  changedByUserId String?        @map("changed_by_user_id")
+  reason          String?
+  createdAt       DateTime       @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+  @@map("booking_status_history")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  salonId     String   @map("salon_id")
+  actorUserId String?  @map("actor_user_id")
+  action      String
+  targetId    String?  @map("target_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  salon Salon @relation(fields: [salonId], references: [id], onDelete: Cascade)
+
+  @@index([salonId, createdAt, id])
+  @@map("audit_log")
 }
 
 model BookingWindow {

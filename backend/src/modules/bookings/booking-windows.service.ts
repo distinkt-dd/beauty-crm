@@ -196,7 +196,7 @@ export class BookingWindowsService {
       date: dto.date,
       startTime: dto.startTime,
       endTime: dto.endTime,
-    });
+    }, userId);
   }
 
   async deleteBookingWindow(
@@ -246,6 +246,7 @@ export class BookingWindowsService {
     const deleted = await this.bookingsRepository.deleteBookingWindow(
       membership.salonId,
       window.id,
+      userId,
     );
     if (!deleted) {
       throw new NotFoundException('Окно записи не найдено!');
@@ -305,6 +306,7 @@ export class BookingWindowsService {
           ? { bookingStepMinutes: dto.bookingStepMinutes }
           : {}),
       },
+      userId,
     );
     return this.getBookingWindowLimits(userId);
   }
@@ -352,7 +354,7 @@ export class BookingWindowsService {
     await this.bookingsRepository.updateMasterWindowLimits(master.id, {
       minBookingWindowsPerMonth: nextMin,
       maxBookingWindowsPerMonth: nextMax,
-    });
+    }, membership.salonId, userId);
     return this.getBookingWindowLimits(userId);
   }
 
